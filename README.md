@@ -1,0 +1,60 @@
+# Straßennamen lernen
+
+Eine kleine Web-App fürs Handy, mit der man die Straßennamen eines Ortsteils auswendig lernt –
+gedacht für Gruppen wie Feuerwehr, Rettungsdienst oder Zusteller, die alle dasselbe Gebiet kennen müssen.
+
+## Funktionen
+
+- **Gebiet anlegen:** Ortsteil per Namen suchen (Grenze aus OpenStreetMap) oder die Grenze selbst in die Karte zeichnen.
+  Geladen werden alle benannten, befahrbaren Straßen sowie Fußgängerzonen.
+- **Link teilen:** Der Link enthält nur die Gebietsdefinition. Wer ihn öffnet, bekommt dasselbe Gebiet.
+  Es gibt keine Konten; der Lernstand bleibt auf dem eigenen Gerät.
+- **Lernmodi**
+  - *Straße auf der Karte finden* – ein Name wird genannt, die Straße wird angetippt.
+  - *Markierte Straße benennen* – Auswahl aus vier benachbarten Straßen oder Eintippen des Namens.
+  - *Gemischt* – beide Formen im Wechsel.
+  - *Karte erkunden* – Straßen antippen und Namen ansehen, eingefärbt nach Lernstand.
+- **Wiederholung nach Lernstand:** Karteikasten-Prinzip mit fünf Stufen (Pausen 0, 1, 3, 7, 21 Tage).
+  Eine Runde hat zehn Straßen: fällige Wiederholungen zuerst, dazu bis zu fünf neue. Falsch beantwortete
+  Straßen kommen in derselben Runde noch einmal.
+- **Karteikarten drucken:** A7-Karten auf A4, vorne Kartenausschnitt mit markierter Straße und Lageübersicht,
+  hinten der Name – beidseitig oder einseitig zum Falten.
+- **Offline:** Nach dem ersten Laden funktioniert das Lernen ohne Netz; die App lässt sich auf dem Startbildschirm installieren.
+
+Die Lernkarte wird aus den Straßengeometrien selbst gezeichnet und enthält deshalb keine Beschriftungen.
+
+## Entwicklung
+
+Kein Build-Schritt, nur statische Dateien.
+
+```bash
+npm start
+```
+
+startet einen lokalen Server auf Port 8080.
+
+```bash
+npm test
+```
+
+prüft die Lernlogik (Wiederholungsplanung, Datenaufbereitung, Karteikarten).
+
+| Pfad | Inhalt |
+| --- | --- |
+| `js/app.js` | Oberfläche und Ablauf der Ansichten |
+| `js/osm.js` | Ortssuche (Nominatim) und Straßenabruf (Overpass) |
+| `js/srs.js` | Wiederholungslogik |
+| `js/print.js` | Karteikarten als SVG |
+| `js/geo.js`, `js/store.js` | Geometrie-Helfer, Speicherung im Gerät |
+| `vendor/leaflet` | Kartenbibliothek Leaflet 1.9.4 (BSD-2-Clause) |
+
+## Veröffentlichung
+
+Der Workflow `.github/workflows/pages.yml` veröffentlicht den Stand von `main` auf GitHub Pages.
+Dazu einmalig unter *Settings → Pages → Source* „GitHub Actions“ auswählen.
+
+## Daten
+
+Kartendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL).
+Die App nutzt die öffentlichen Dienste Nominatim und Overpass; sie sind für gelegentliche Abrufe gedacht.
+Geladene Gebiete werden deshalb im Gerät gespeichert und nicht bei jedem Start neu abgerufen.

@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decodePolyline, distToLines, distMeters, encodePolyline } from '../js/geo.js';
+import { buildQuery, isValidDef, parseStreets, polygonDef } from '../js/osm.js';
+import * as srs from '../js/srs.js';
+import { renderCards } from '../js/print.js';
+
+const DAY = 86400000;
+
+test('polyline round trip', () => {
+  const pts = [[50.94, 6.92], [50.95123, 6.93456], [-12.5, -70.25]];
+  assert.deepEqual(decodePolyline(encodePolyline(pts)), pts);
+  assert.equal(encodePolyline([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]), '_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+});
+
+test('distances', () => {
+  assert.equal(distToLines([5, 5], [[[0, 0], [10, 0]]]), 5);
+  assert.equal(distToLines([20, 0], [[[0, 0], [10, 0]]]), 10);
+  const d = distMeters([50, 7], [50.001, 7]);
+  assert.ok(Math.abs(d - 111.2) < 0.5);
+});
+
+test('area definitions and queries', () => {
+  assert.ok(isValidDef('r62578'));
+  assert.ok(!isValidDef('x1'));
+  assert.ok(!isValidDef('r12;drop'));
+  const def = polygonDef([[50, 7], [50.01, 7], [50.01, 7.01]]);
+  assert.ok(isValidDef(def));
+  assert.match(buildQuery(def), /way\(poly:"50 7 50.01 7 50.01 7.01"\)\[highway~/);
+  assert.match(buildQuery('r42'), /rel\(42\);map_to_area->\.a;way\(area\.a\)/);
+  assert.match(buildQuery('w7'), /^\[out:json\]\[timeout:60\];way\(7\);map_to_area/);
+});
+
+test('ways with the same name are merged into one street', () => {
+  const way = (name, coords) => ({ type: 'way', tags: { name }, geometry: coords.map(([lat, lon]) => ({ lat, lon })) });
+  const streets = parseStreets({
+    elements: [
+      way('Zeppelinstraße', [[50, 7], [50.001, 7]]),
+      way('Ahornweg', [[50.002, 7.002], [50.003, 7.004]]),
+      way('Zeppelinstraße', [[50.001, 7], [50.002, 7.001]]),
+      { type: 'node', id: 1 },
+    ],
+  });
+  assert.deepEqual(streets.map((s) => s.name), ['Ahornweg', 'Zeppelinstraße']);
+  assert.equal(streets[1].lines.length, 2);
+  assert.deepEqual(streets[1].bbox, [50, 7, 50.002, 7.001]);
+});
+
+test('leitner scheduling', () => {
+  let st = {};
+  st = srs.answer(st, 'A', true, 1000);
+  assert.equal(st.A.box, 2);
+  assert.equal(st.A.due, 1000 + DAY);
+  st = srs.answer(st, 'A', true, 2000);
+  assert.equal(st.A.box, 3);
+  st = srs.answer(st, 'A', false, 3000);
+  assert.deepEqual([st.A.box, st.A.due, st.A.wrong], [1, 3000, 1]);
+  for (let i = 0; i < 9; i++) st = srs.answer(st, 'A', true, 0);
+  assert.equal(st.A.box, 5);
+});
+
+test('sessions prefer due streets, add a few new ones and are never empty', () => {
+  const names = Array.from({ length: 30 }, (_, i) => 'S' + i);
+  let st = {};
+  for (let i = 0; i < 12; i++) st = srs.answer(st, 'S' + i, false, 0); // 12 due
+  for (let i = 12; i < 15; i++) st = srs.answer(st, 'S' + i, true, 0); // 3 not due yet
+  const session = srs.buildSession(names, st, 1000);
+  assert.equal(session.length, 10);
+  assert.equal(new Set(session).size, 10);
+  assert.equal(session.filter((n) => +n.slice(1) < 12).length, 5);
+  assert.equal(session.filter((n) => +n.slice(1) >= 15).length, 5);
+  assert.equal(session.filter((n) => +n.slice(1) >= 12 && +n.slice(1) < 15).length, 0);
+
+  assert.equal(srs.buildSession(['A', 'B'], {}, 0).length, 2);
+  const allLater = srs.answer(srs.answer({}, 'A', true, 0), 'B', true, 0);
+  assert.equal(srs.buildSession(['A', 'B'], allLater, 1).length, 2);
+  assert.deepEqual(srs.stats(names, st).boxes, [15, 12, 3, 0, 0, 0]);
+});
+
+test('typed answers are compared tolerantly', () => {
+  const n = srs.normalizeName;
+  assert.equal(n('Kölner Str.'), n('kölner straße'));
+  assert.equal(n('Kölner Strasse'), n('Kölner Straße'));
+  assert.equal(n('Hauptstr.'), n('Hauptstraße'));
+  assert.equal(n('Karl Marx Allee'), n('Karl-Marx-Allee'));
+  assert.notEqual(n('Ahornweg'), n('Ahornstraße'));
+});
+
+test('flash cards: one front and one back per street, backs mirrored for duplex', () => {
+  const streets = ['A', 'B', 'C'].map((name, i) => {
+    const lines = [[[50 + i * 0.001, 7], [50 + i * 0.001, 7.002]]];
+    return { name, lines, bbox: [50 + i * 0.001, 7, 50 + i * 0.001, 7.002], center: [50, 7] };
+  });
+  const duplex = renderCards({ streets }, 'duplex');
+  assert.equal(duplex.match(/class="card front"/g).length, 3);
+  assert.deepEqual([...duplex.matchAll(/class="card back"><span>(\w)/g)].map((m) => m[1]), ['B', 'A', 'C']);
+  assert.equal(duplex.match(/<section/g).length, 2);
+  const fold = renderCards({ streets }, 'fold');
+  assert.equal(fold.match(/<section/g).length, 1);
+  assert.ok(!/NaN/.test(duplex + fold));
+});

@@ -1,0 +1,476 @@
+import * as store from './store.js';
+import * as osm from './osm.js';
+import * as srs from './srs.js';
+import { distMeters, distToLines } from './geo.js';
+import { renderCards } from './print.js';
+
+const L = window.L;
+const view = document.querySelector('#view');
+const $ = (sel) => view.querySelector(sel);
+const esc = (s) =>
+  String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const enc = encodeURIComponent;
+const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende';
+
+const COLORS = { base: '#8a94a3', ask: '#e8590c', right: '#2b8a3e', wrong: '#e03131' };
+const BOX_COLORS = ['#adb5bd', '#e03131', '#f08c00', '#f08c00', '#2b8a3e', '#2b8a3e'];
+
+let cleanup = null; // tears down the map of the current view
+
+/** Leaflet throws if a zoom animation ends after the map is gone, so end it first. */
+function destroyMap(map) {
+  map.stop();
+  map._animatingZoom = false;
+  map.remove();
+}
+
+// ---------- routing -------------------------------------------------------------------------
+
+const go = (hash) => {
+  if (location.hash === hash) route();
+  else location.hash = hash;
+};
+
+function route() {
+  if (cleanup) cleanup();
+  cleanup = null;
+  document.body.className = '';
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.has('new')) return showSetup();
+  for (const key of ['area', 'quiz', 'print']) {
+    const def = p.get(key);
+    if (!def) continue;
+    const area = store.getArea(def);
+    if (!area) return importArea(def, p.get('n'));
+    if (key === 'area') return showArea(area);
+    if (key === 'print') return showPrint(area);
+    return showQuiz(area, p.get('m') || 'mix');
+  }
+  showHome();
+}
+
+// ---------- home ----------------------------------------------------------------------------
+
+function showHome() {
+  const areas = store.listAreas();
+  view.innerHTML = `
+    <header><h1>Straßennamen lernen</h1></header>
+    <main class="page">
+      ${areas.length ? '' : '<p class="hint">Lege ein Gebiet an, z.&nbsp;B. deinen Ortsteil. Danach kannst du es per Link an andere weitergeben.</p>'}
+      <ul class="list">
+        ${areas.map((a) => {
+          const st = srs.stats(namesOf(store.getArea(a.def)), store.getProgress(a.def));
+          return `<li><a href="#area=${enc(a.def)}"><strong>${esc(a.name)}</strong>
+            <span>${a.count} Straßen · ${st.learned} gelernt</span>${progressBar(st)}</a></li>`;
+        }).join('')}
+      </ul>
+      <a class="btn primary" href="#new">+ Neues Gebiet</a>
+    </main>
+    <footer>Kartendaten ${ATTRIBUTION}</footer>`;
+}
+
+const namesOf = (area) => (area ? area.streets.map((s) => s.name) : []);
+
+function progressBar(st) {
+  const parts = st.boxes
+    .map((n, box) => (n ? `<i style="flex:${n};background:${BOX_COLORS[box]}"></i>` : ''))
+    .join('');
+  return `<span class="bar">${parts}</span>`;
+}
+
+// ---------- create / import -----------------------------------------------------------------
+
+function showSetup() {
+  view.innerHTML = `
+    <header><a class="back" href="#">‹</a><h1>Neues Gebiet</h1></header>
+    <main class="page setup">
+      <form id="search" class="row">
+        <input id="q" type="search" placeholder="Ortsteil suchen, z. B. Köln Ehrenfeld" autocomplete="off">
+        <button class="btn">Suchen</button>
+      </form>
+      <ul id="results" class="list compact"></ul>
+      <div id="map" class="map small"></div>
+      <div class="row">
+        <button id="draw" class="btn">Grenze selbst zeichnen</button>
+        <button id="undo" class="btn" hidden>Punkt zurück</button>
+      </div>
+      <p id="status" class="hint">Suche einen Ort oder zeichne die Grenze des Gebiets in die Karte.</p>
+      <label>Name des Gebiets <input id="name" type="text" maxlength="60"></label>
+      <button id="load" class="btn primary" disabled>Straßen laden</button>
+    </main>`;
+
+  const map = L.map($('#map')).setView([51.2, 10.4], 5);
+  cleanup = () => destroyMap(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map);
+  const outline = L.featureGroup().addTo(map);
+  let def = null;
+  let drawing = false;
+  let points = [];
+
+  const setDef = (d, message) => {
+    def = d;
+    $('#load').disabled = !d;
+    $('#status').textContent = message;
+  };
+
+  $('#search').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const q = $('#q').value.trim();
+    if (!q) return;
+    $('#results').innerHTML = '<li class="hint">Suche …</li>';
+    try {
+      const places = await osm.searchPlaces(q);
+      $('#results').innerHTML = places.length
+        ? places.map((pl, i) => `<li><button data-i="${i}">${esc(pl.label)}
+            <span>${pl.def ? 'mit Grenze' : 'ohne Grenze – bitte selbst zeichnen'}</span></button></li>`).join('')
+        : '<li class="hint">Nichts gefunden.</li>';
+      $('#results').onclick = (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const pl = places[btn.dataset.i];
+        $('#results').innerHTML = '';
+        $('#name').value = pl.name;
+        outline.clearLayers();
+        stopDrawing();
+        map.fitBounds(pl.bounds);
+        if (pl.def) {
+          if (pl.geojson) outline.addLayer(L.geoJSON(pl.geojson, { style: { color: COLORS.ask, fillOpacity: 0.08 } }));
+          setDef(pl.def, 'Grenze gefunden. Passt das Gebiet? Dann Straßen laden.');
+        } else {
+          setDef(null, 'Für diesen Ort ist in OpenStreetMap keine Grenze hinterlegt. Bitte zeichne sie selbst.');
+        }
+      };
+    } catch {
+      $('#results').innerHTML = '<li class="hint error">Suche fehlgeschlagen. Besteht eine Internetverbindung?</li>';
+    }
+  });
+
+  const redraw = () => {
+    outline.clearLayers();
+    if (points.length) outline.addLayer(L.polygon(points, { color: COLORS.ask, fillOpacity: 0.08 }));
+    points.forEach((pt) => outline.addLayer(L.circleMarker(pt, { radius: 4, color: COLORS.ask })));
+    $('#undo').hidden = !points.length;
+    if (points.length >= 3) setDef(osm.polygonDef(points), `${points.length} Eckpunkte gesetzt. Weitere antippen oder Straßen laden.`);
+    else setDef(null, 'Tippe nacheinander die Eckpunkte des Gebiets in der Karte an (mindestens 3).');
+  };
+  const stopDrawing = () => {
+    drawing = false;
+    points = [];
+    $('#draw').textContent = 'Grenze selbst zeichnen';
+    $('#undo').hidden = true;
+  };
+  $('#draw').onclick = () => {
+    if (drawing) {
+      stopDrawing();
+      outline.clearLayers();
+      setDef(null, 'Zeichnung verworfen.');
+    } else {
+      drawing = true;
+      points = [];
+      $('#draw').textContent = 'Zeichnung verwerfen';
+      redraw();
+    }
+  };
+  $('#undo').onclick = () => {
+    points.pop();
+    redraw();
+  };
+  map.on('click', (e) => {
+    if (!drawing) return;
+    points.push([e.latlng.lat, e.latlng.lng]);
+    redraw();
+  });
+
+  $('#load').onclick = () => {
+    if (def) loadArea(def, $('#name').value.trim() || 'Mein Gebiet', $('#status'), $('#load'));
+  };
+}
+
+async function loadArea(def, name, statusEl, button) {
+  if (button) button.disabled = true;
+  statusEl.className = 'hint';
+  statusEl.textContent = 'Straßen werden von OpenStreetMap geladen …';
+  try {
+    const streets = await osm.fetchStreets(def);
+    if (!streets.length) throw new Error('empty');
+    store.saveArea({ def, name, streets, fetchedAt: Date.now() });
+    go(`#area=${enc(def)}`);
+  } catch (err) {
+    statusEl.className = 'hint error';
+    statusEl.textContent =
+      err.message === 'empty'
+        ? 'In diesem Gebiet wurden keine benannten Straßen gefunden.'
+        : err.name === 'QuotaExceededError'
+          ? 'Der Gerätespeicher für diese Seite ist voll. Bitte ein anderes Gebiet löschen.'
+          : 'Laden fehlgeschlagen. Bitte später noch einmal versuchen.';
+    if (button) button.disabled = false;
+  }
+}
+
+/** Opened via a share link: the area is not on this device yet. */
+function importArea(def, name) {
+  if (!osm.isValidDef(def)) return go('#');
+  view.innerHTML = `
+    <header><a class="back" href="#">‹</a><h1>${esc(name || 'Gebiet')}</h1></header>
+    <main class="page"><p id="status" class="hint"></p>
+    <button id="retry" class="btn">Erneut versuchen</button></main>`;
+  const run = () => loadArea(def, name || 'Gebiet', $('#status'), $('#retry'));
+  $('#retry').onclick = run;
+  run();
+}
+
+// ---------- area overview -------------------------------------------------------------------
+
+function showArea(area) {
+  const st = srs.stats(namesOf(area), store.getProgress(area.def));
+  const settings = store.getSettings();
+  const d = enc(area.def);
+  view.innerHTML = `
+    <header><a class="back" href="#">‹</a><h1>${esc(area.name)}</h1></header>
+    <main class="page">
+      <p class="hint">${st.total} Straßen · ${st.learned} sicher gelernt · ${st.boxes[0]} noch neu</p>
+      ${progressBar(st)}
+      <a class="btn primary" href="#quiz=${d}&m=mix">Lernen (gemischt)</a>
+      <a class="btn" href="#quiz=${d}&m=find">Straße auf der Karte finden</a>
+      <a class="btn" href="#quiz=${d}&m=name">Markierte Straße benennen</a>
+      <a class="btn" href="#quiz=${d}&m=explore">Karte erkunden</a>
+      <label class="check"><input id="typing" type="checkbox" ${settings.typing ? 'checked' : ''}>
+        Namen eintippen statt auswählen</label>
+      <hr>
+      <button id="share" class="btn">Link zum Teilen</button>
+      <a class="btn" href="#print=${d}">Karteikarten drucken</a>
+      <button id="refresh" class="btn">Straßen neu laden</button>
+      <button id="delete" class="btn danger">Gebiet löschen</button>
+      <p id="status" class="hint"></p>
+    </main>
+    <footer>Kartendaten ${ATTRIBUTION}</footer>`;
+
+  $('#typing').onchange = (e) => store.setSettings({ ...settings, typing: e.target.checked });
+  $('#share').onclick = async () => {
+    const url = `${location.origin}${location.pathname}#area=${d}&n=${enc(area.name)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `Straßennamen lernen: ${area.name}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        $('#status').textContent = 'Link in die Zwischenablage kopiert.';
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') window.prompt('Link kopieren:', url);
+    }
+  };
+  $('#refresh').onclick = () => loadArea(area.def, area.name, $('#status'), $('#refresh'));
+  $('#delete').onclick = () => {
+    if (!window.confirm(`„${area.name}“ samt Lernstand von diesem Gerät löschen?`)) return;
+    store.deleteArea(area.def);
+    go('#');
+  };
+}
+
+// ---------- quiz ----------------------------------------------------------------------------
+
+function streetMap(el, area) {
+  const map = L.map(el, { zoomControl: false, preferCanvas: true, zoomSnap: 0.25 });
+  map.attributionControl.setPrefix(false).addAttribution(ATTRIBUTION);
+  const layers = new Map();
+  for (const s of area.streets) {
+    layers.set(s.name, L.polyline(s.lines, { color: COLORS.base, weight: 4, interactive: false }).addTo(map));
+  }
+  const all = L.featureGroup([...layers.values()]).getBounds();
+  map.fitBounds(all, { padding: [12, 12] });
+
+  /** Street closest to a tap, within a finger-sized tolerance. */
+  const pick = (latlng) => {
+    const pt = map.latLngToContainerPoint(latlng);
+    let best = null;
+    let bestDist = 30;
+    for (const s of area.streets) {
+      const lines = s.lines.map((line) => line.map((c) => {
+        const q = map.latLngToContainerPoint(c);
+        return [q.x, q.y];
+      }));
+      const dist = distToLines([pt.x, pt.y], lines);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = s;
+      }
+    }
+    return best;
+  };
+  const paint = (name, color, weight = 7) => layers.get(name).setStyle({ color, weight }).bringToFront();
+  const reset = () => layers.forEach((l) => l.setStyle({ color: COLORS.base, weight: 4 }));
+  const focus = (s) => map.fitBounds([[s.bbox[0], s.bbox[1]], [s.bbox[2], s.bbox[3]]], { padding: [70, 70], maxZoom: 17 });
+  return { map, pick, paint, reset, focus, all };
+}
+
+function showQuiz(area, mode) {
+  document.body.className = 'fullscreen';
+  view.innerHTML = `
+    <header><a class="back" href="#area=${enc(area.def)}">‹</a><h1 id="prompt"></h1><span id="count"></span></header>
+    <div id="map" class="map"></div>
+    <div id="panel" class="panel"></div>`;
+  const m = streetMap($('#map'), area);
+  const resize = new ResizeObserver(() => m.map.invalidateSize());
+  resize.observe($('#map'));
+  cleanup = () => {
+    resize.disconnect();
+    destroyMap(m.map);
+  };
+  const byName = new Map(area.streets.map((s) => [s.name, s]));
+  const panel = $('#panel');
+
+  if (mode === 'explore') {
+    const progress = store.getProgress(area.def);
+    $('#prompt').textContent = 'Tippe eine Straße an';
+    area.streets.forEach((s) => m.paint(s.name, BOX_COLORS[srs.cardOf(progress, s.name).box], 4));
+    panel.innerHTML = `<p class="legend"><i style="background:${BOX_COLORS[0]}"></i>neu
+      <i style="background:${BOX_COLORS[1]}"></i>unsicher <i style="background:${BOX_COLORS[2]}"></i>in Arbeit
+      <i style="background:${BOX_COLORS[4]}"></i>gelernt</p>`;
+    m.map.on('click', (e) => {
+      const s = m.pick(e.latlng);
+      if (s) L.popup().setLatLng(e.latlng).setContent(`<strong>${esc(s.name)}</strong>`).openOn(m.map);
+    });
+    return;
+  }
+
+  let progress = store.getProgress(area.def);
+  const queue = srs.buildSession(namesOf(area), progress).map((name) => ({ name, first: true }));
+  const total = queue.length;
+  let asked = 0;
+  let rightFirst = 0;
+  let onTap = null;
+  m.map.on('click', (e) => onTap && onTap(e.latlng));
+
+  const finish = (q, correct, message) => {
+    onTap = null;
+    if (q.first) {
+      progress = srs.answer(progress, q.name, correct);
+      store.setProgress(area.def, progress);
+      if (correct) rightFirst++;
+    }
+    // Missed streets come back a little later in the same session.
+    if (!correct) queue.splice(Math.min(3, queue.length), 0, { name: q.name, first: false });
+    panel.innerHTML = `<p class="feedback ${correct ? 'ok' : 'bad'}">${message}</p>
+      <button id="next" class="btn primary">Weiter</button>`;
+    $('#next').onclick = next;
+    $('#next').focus();
+  };
+
+  const askFind = (q) => {
+    $('#prompt').textContent = `Wo ist: ${q.name}?`;
+    panel.innerHTML = '<p class="hint">Tippe die Straße in der Karte an.</p>';
+    onTap = (latlng) => {
+      const s = m.pick(latlng);
+      if (!s) return;
+      const correct = s.name === q.name;
+      m.paint(q.name, COLORS.right);
+      if (!correct) {
+        m.paint(s.name, COLORS.wrong);
+        const target = byName.get(q.name);
+        m.map.fitBounds(L.latLngBounds([s.center, target.center, ...target.lines.flat()]), { padding: [60, 60], maxZoom: 17 });
+      }
+      finish(q, correct, correct
+        ? 'Richtig!'
+        : `Das war <strong>${esc(s.name)}</strong>. Die gesuchte Straße ist grün markiert.`);
+    };
+  };
+
+  const askName = (q) => {
+    const target = byName.get(q.name);
+    $('#prompt').textContent = 'Wie heißt diese Straße?';
+    m.paint(q.name, COLORS.ask);
+    const done = (given) => {
+      const correct = srs.normalizeName(given) === srs.normalizeName(q.name);
+      m.paint(q.name, correct ? COLORS.right : COLORS.wrong);
+      finish(q, correct, correct
+        ? `Richtig: <strong>${esc(q.name)}</strong>`
+        : `Richtig wäre: <strong>${esc(q.name)}</strong>`);
+    };
+    // The panel changes height with its content, so size the map before zooming to the street.
+    const show = (html) => {
+      panel.innerHTML = html;
+      m.map.invalidateSize();
+      m.focus(target);
+    };
+    if (store.getSettings().typing) {
+      show(`<form id="typed" class="row">
+        <input id="guess" type="text" autocomplete="off" autocapitalize="words" placeholder="Straßenname">
+        <button class="btn primary">OK</button></form>`);
+      $('#typed').onsubmit = (e) => {
+        e.preventDefault();
+        done($('#guess').value);
+      };
+      return;
+    }
+    // Wrong options are taken from the neighbourhood, so guessing by location does not help.
+    const near = area.streets
+      .filter((s) => s.name !== q.name)
+      .sort((a, b) => distMeters(a.center, target.center) - distMeters(b.center, target.center))
+      .slice(0, 8);
+    const options = srs.shuffle([q.name, ...srs.shuffle(near).slice(0, 3).map((s) => s.name)]);
+    show(`<div class="options">${options
+      .map((o) => `<button class="btn" data-name="${esc(o)}">${esc(o)}</button>`).join('')}</div>`);
+    panel.querySelector('.options').onclick = (e) => {
+      const btn = e.target.closest('button');
+      if (btn) done(btn.dataset.name);
+    };
+  };
+
+  function next() {
+    m.reset();
+    m.map.closePopup();
+    const q = queue.shift();
+    if (!q) {
+      $('#prompt').textContent = 'Runde geschafft';
+      $('#count').textContent = '';
+      m.map.fitBounds(m.all, { padding: [12, 12] });
+      const st = srs.stats(namesOf(area), progress);
+      panel.innerHTML = `<p class="feedback">${rightFirst} von ${total} auf Anhieb richtig ·
+        ${st.learned} von ${st.total} Straßen gelernt</p>
+        <div class="row"><button id="again" class="btn primary">Noch eine Runde</button>
+        <a class="btn" href="#area=${enc(area.def)}">Fertig</a></div>`;
+      $('#again').onclick = route;
+      return;
+    }
+    if (q.first) asked++;
+    $('#count').textContent = `${asked}/${total}`;
+    const kind = mode === 'mix' ? (Math.random() < 0.5 ? 'find' : 'name') : mode;
+    if (kind === 'find') {
+      // Do not give the answer away by keeping the map zoomed on the previous street.
+      askFind(q);
+      m.map.invalidateSize();
+      m.map.fitBounds(m.all, { padding: [12, 12] });
+    } else askName(q);
+  }
+  next();
+}
+
+// ---------- print ---------------------------------------------------------------------------
+
+function showPrint(area) {
+  document.body.className = 'printing';
+  view.innerHTML = `
+    <header class="noprint"><a class="back" href="#area=${enc(area.def)}">‹</a><h1>Karteikarten</h1></header>
+    <main class="page noprint">
+      <p class="hint">${area.streets.length} Karten im Format A7 auf A4-Seiten. Im Druckdialog „Tatsächliche Größe“
+        bzw. 100&nbsp;% und ohne Ränder/Kopfzeilen wählen.</p>
+      <label>Layout <select id="layout">
+        <option value="duplex">Beidseitig drucken (an der langen Kante wenden)</option>
+        <option value="fold">Einseitig drucken, in der Mitte falten</option>
+      </select></label>
+      <button id="doprint" class="btn primary">Drucken</button>
+    </main>
+    <div id="cards"></div>
+    <p class="credit">Kartendaten © OpenStreetMap-Mitwirkende (ODbL)</p>`;
+  const render = () => ($('#cards').innerHTML = renderCards(area, $('#layout').value));
+  $('#layout').onchange = render;
+  $('#doprint').onclick = () => window.print();
+  render();
+}
+
+// ---------- start ---------------------------------------------------------------------------
+
+window.addEventListener('hashchange', route);
+route();
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
