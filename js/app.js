@@ -202,7 +202,12 @@ async function loadArea(def, name, statusEl, button) {
         ? 'In diesem Gebiet wurden keine benannten Straßen gefunden.'
         : err.name === 'QuotaExceededError'
           ? 'Der Gerätespeicher für diese Seite ist voll. Bitte ein anderes Gebiet löschen.'
-          : 'Laden fehlgeschlagen. Bitte später noch einmal versuchen.';
+          : 'Laden fehlgeschlagen. Die Kartenserver sind gerade nicht erreichbar oder überlastet – bitte in ein paar Minuten noch einmal versuchen.';
+    if (err.details) {
+      const small = document.createElement('small');
+      small.textContent = err.details.join(' · ');
+      statusEl.append(document.createElement('br'), small);
+    }
     if (button) button.disabled = false;
   }
 }

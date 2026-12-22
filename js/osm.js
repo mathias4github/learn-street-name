@@ -5,6 +5,7 @@ const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
 // Named roads open to vehicles, plus pedestrian zones. Footpaths, tracks etc. are left out.
@@ -32,8 +33,9 @@ export function buildQuery(def) {
     const poly = decodePolyline(def.slice(1)).map(([a, b]) => `${a} ${b}`).join(' ');
     return `${head}way(poly:"${poly}")${filter};out geom;`;
   }
-  const type = def[0] === 'r' ? 'rel' : 'way';
-  return `${head}${type}(${Number(def.slice(1))});map_to_area->.a;way(area.a)${filter};out geom;`;
+  // Classic area ids (relation + 3.6e9, way + 2.4e9) work on every Overpass server version.
+  const areaId = (def[0] === 'r' ? 3600000000 : 2400000000) + Number(def.slice(1));
+  return `${head}area(${areaId})->.a;way(area.a)${filter};out geom;`;
 }
 
 /** Merge Overpass ways into one entry per street name. */
@@ -59,21 +61,39 @@ const round = (v) => Math.round(v * 1e5) / 1e5;
 
 export async function fetchStreets(def) {
   const body = 'data=' + encodeURIComponent(buildQuery(def));
-  let lastError;
+  const failures = [];
   for (const url of OVERPASS) {
+    const host = new URL(url).host;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 70000);
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
+        signal: ctrl.signal,
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      return parseStreets(await res.json());
+      const text = await res.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // Overpass reports its own errors as an HTML page, sometimes even with status 200.
+        const msg = /error[^<]*/i.exec(text.replace(/<[^>]+>/g, ' '));
+        throw new Error(msg ? msg[0].trim().slice(0, 120) : 'keine gültige Antwort');
+      }
+      if (json.remark && !(json.elements || []).length) throw new Error(json.remark.slice(0, 120));
+      return parseStreets(json);
     } catch (err) {
-      lastError = err;
+      failures.push(`${host}: ${err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message}`);
+    } finally {
+      clearTimeout(timer);
     }
   }
-  throw lastError;
+  const error = new Error('overpass');
+  error.details = failures;
+  throw error;
 }
 
 /** Search places; results with a boundary (relation / closed way) can be used directly. */

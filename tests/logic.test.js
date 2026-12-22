@@ -27,8 +27,8 @@ test('area definitions and queries', () => {
   const def = polygonDef([[50, 7], [50.01, 7], [50.01, 7.01]]);
   assert.ok(isValidDef(def));
   assert.match(buildQuery(def), /way\(poly:"50 7 50.01 7 50.01 7.01"\)\[highway~/);
-  assert.match(buildQuery('r42'), /rel\(42\);map_to_area->\.a;way\(area\.a\)/);
-  assert.match(buildQuery('w7'), /^\[out:json\]\[timeout:60\];way\(7\);map_to_area/);
+  assert.match(buildQuery('r42'), /area\(3600000042\)->\.a;way\(area\.a\)/);
+  assert.match(buildQuery('w7'), /^\[out:json\]\[timeout:60\];area\(2400000007\)->\.a/);
 });
 
 test('ways with the same name are merged into one street', () => {
