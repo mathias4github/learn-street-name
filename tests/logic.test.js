@@ -113,11 +113,14 @@ test('flash cards: one front and one back per street, backs mirrored for duplex'
   assert.match(cards[0], /class="lbl"[^>]*>B</);
   assert.ok(!/class="lbl"[^>]*>A</.test(cards[0]));
   assert.ok(!/NaN/.test(cards.join('')));
-  // House numbers appear only on the card of their own street: first, last and round numbers.
+  // House numbers: only first and last of each side, odd and even on opposite sides of the street.
   const list = Array.from({ length: 24 }, (_, i) => [String(i + 1), 50 + (i % 2 ? 0.0001 : -0.0001), 7 + i * 0.00008]);
   const withNums = renderCards({ streets, numbers: { A: list } }, 'duplex', { numbers: true }).split('class="card front"').slice(1);
-  const shown = [...withNums[0].matchAll(/class="num"[^>]*>(\d+)</g)].map((m) => +m[1]);
-  assert.ok(shown.includes(1) && shown.includes(24) && shown.includes(10) && shown.includes(20));
-  assert.ok(shown.length < 12);
-  assert.ok(!/class="num"/.test(withNums[1]));
+  const shown = [...withNums[0].matchAll(/class="num (odd|even)"><rect x="[^"]+" y="([^"]+)".*?>(\d+)<\/text>/g)]
+    .map((m) => ({ kind: m[1], y: +m[2], n: +m[3] }));
+  assert.deepEqual(shown.map((x) => x.n).sort((a, b) => a - b), [1, 2, 23, 24]);
+  const ys = (kind) => shown.filter((x) => x.kind === kind).map((x) => x.y);
+  assert.ok(Math.max(...ys('even')) < Math.min(...ys('odd'))); // even houses lie north, so above
+  assert.match(withNums[0], /numkey/);
+  assert.ok(!/class="num /.test(withNums[1]));
 });

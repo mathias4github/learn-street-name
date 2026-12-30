@@ -24,9 +24,8 @@ export function renderCards(area, layout, opts = {}) {
   const overview = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
 
   // Projected geometry per street with connected ways joined, used for placing name labels.
-  const sampled = withLabels
-    ? area.streets.map((s) => ({ name: s.name, runs: chain(s.lines.map((l) => l.map(proj))) }))
-    : [];
+  const sampled = area.streets.map((s) => ({ name: s.name, runs: chain(s.lines.map((l) => l.map(proj))) }));
+  const runsOf = new Map(sampled.map((s) => [s.name, s.runs]));
 
   // All streets once; every card references them via <use> to keep the page light.
   const defs =
@@ -42,8 +41,9 @@ export function renderCards(area, layout, opts = {}) {
     const halfW = Math.max(MIN_HALF_WIDTH, ((bx1 - bx0) / 2) * 1.3, ((by1 - by0) / 2) * 1.3 * ratio);
     const halfH = halfW / ratio;
     const d = pathOf(s.lines, proj);
-    const view = makeView(cx, cy, halfW, halfH);
-    const nums = numbers((houseNumbers[s.name] || []).map(([n, lat, lon]) => [n, ...proj([lat, lon])]), view);
+    const houses = (houseNumbers[s.name] || []).map(([n, lat, lon]) => [n, ...proj([lat, lon])]);
+    const view = makeView(cx, cy, halfW, halfH, houses.length > 0);
+    const nums = numbers(houses, runsOf.get(s.name), view);
     const taken = [...nums.taken];
     const r = Math.max(overview[2], overview[3]) * 0.04;
     return `<div class="card front">
@@ -56,6 +56,7 @@ export function renderCards(area, layout, opts = {}) {
         <circle cx="${cx}" cy="${cy}" r="${r}" class="spot"/>
       </svg>
       <span class="north">N ↑</span>
+      ${nums.svg ? '<span class="numkey"><b class="odd">1</b> ungerade <b class="even">2</b> gerade</span>' : ''}
     </div>`;
   };
   const back = (s) => `<div class="card back"><span>${esc(s.name)}</span></div>`;
@@ -86,6 +87,7 @@ export function renderCards(area, layout, opts = {}) {
 
 const FONT_MM = 2.3;
 const INSET_MM = [34, 26]; // area covered by the overview map in the top right corner
+const KEY_MM = [36, 6]; // area covered by the odd/even key in the bottom left corner
 
 /** Join ways of one street that share end points, so labels get long stretches to sit on. */
 function chain(lines) {
@@ -128,51 +130,83 @@ function resample(line, step) {
 }
 
 /** Scale and visibility test for one card; coordinates are metres. */
-function makeView(cx, cy, halfW, halfH) {
+function makeView(cx, cy, halfW, halfH, hasKey) {
   const mm = (2 * halfW) / CARD_W; // metres per printed millimetre
   const fs = FONT_MM * mm;
   const edge = 1.5 * mm;
   const inView = ([x, y]) =>
     Math.abs(x - cx) < halfW - edge &&
     Math.abs(y - cy) < halfH - edge &&
-    !(x > cx + halfW - INSET_MM[0] * mm && y < cy - halfH + INSET_MM[1] * mm);
+    !(x > cx + halfW - INSET_MM[0] * mm && y < cy - halfH + INSET_MM[1] * mm) &&
+    !(hasKey && x < cx - halfW + KEY_MM[0] * mm && y > cy + halfH - KEY_MM[1] * mm);
   const near = (pts, others, dist) =>
     pts.some(([x, y]) => others.some(([ox, oy]) => Math.abs(x - ox) < dist && Math.abs(y - oy) < dist && Math.hypot(x - ox, y - oy) < dist));
   return { mm, fs, step: fs / 2, inView, near };
 }
 
 /**
- * A readable selection of house numbers at their houses: first and last, then every tenth and
- * every fifth as far as there is room. `list` holds [number, x, y].
+ * First and last house number of each side, drawn as small badges right beside the street on the
+ * side where that house stands. Odd numbers get a light badge, even numbers a dark one, so the
+ * two sides can be told apart. `list` holds [number, x, y], `runs` the street's polylines.
  */
-function numbers(list, view) {
-  const { fs, inView, near } = view;
-  const size = fs * 0.9;
-  const byInt = new Map();
+function numbers(list, runs, view) {
+  const { fs, mm, step, inView, near } = view;
+  const size = fs * 0.95;
+  const offset = 2.7 * mm;
+  const lines = runs.map((l) => resample(l, step)).filter((l) => l.length > 1);
+  const ends = { odd: [], even: [] };
   for (const [label, x, y] of list) {
     const n = parseInt(label, 10);
-    // Prefer the plain number over variants like "12a".
-    if (!Number.isNaN(n) && (!byInt.has(n) || label === String(n))) byInt.set(n, [x, y]);
+    if (Number.isNaN(n) || n < 1) continue;
+    const side = ends[n % 2 ? 'odd' : 'even'];
+    // Keep the lowest and the highest number; prefer the plain number over variants like "12a".
+    for (const [slot, better] of [[0, (a, b) => a < b], [1, (a, b) => a > b]]) {
+      const cur = side[slot];
+      if (!cur || better(n, cur.n) || (n === cur.n && label === String(n))) side[slot] = { n, x, y };
+    }
   }
-  const all = [...byInt.keys()].sort((a, b) => a - b);
-  const order = [
-    all[0], all[all.length - 1],
-    ...all.filter((n) => n % 10 === 0),
-    ...all.filter((n) => n % 5 === 0),
-    ...all.filter((n) => n === 1 || n === 2),
-  ];
   const taken = [];
-  const done = new Set();
   let svg = '';
-  for (const n of order) {
-    if (n === undefined || done.has(n)) continue;
-    const [x, y] = byInt.get(n);
-    // A number is about two glyphs wide; reserve that much room around its centre.
-    const box = [[x - size * 0.5, y], [x, y], [x + size * 0.5, y]];
-    if (!box.every(inView) || near(box, taken, size * 1.5)) continue;
-    done.add(n);
-    taken.push(...box);
-    svg += `<text class="num" font-size="${size.toFixed(2)}" stroke-width="${(size * 0.3).toFixed(2)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${n}</text>`;
+  for (const kind of ['odd', 'even']) {
+    const [lo, hi] = ends[kind];
+    for (const house of lo && hi && lo.n !== hi.n ? [lo, hi] : lo ? [lo] : []) {
+      // The spot on the street closest to the house tells us where along and on which side it is.
+      let best = null;
+      for (const line of lines) {
+        line.forEach(([px, py], i) => {
+          const dist = Math.hypot(house.x - px, house.y - py);
+          if (!best || dist < best.dist) best = { dist, line, i };
+        });
+      }
+      if (!best) continue;
+      const { line } = best;
+      const left = (i) => {
+        const a = line[Math.max(0, i - 1)];
+        const b = line[Math.min(line.length - 1, i + 1)];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+      };
+      const [nx0, ny0] = left(best.i);
+      const sign = (house.x - line[best.i][0]) * nx0 + (house.y - line[best.i][1]) * ny0 < 0 ? -1 : 1;
+      const w = (String(house.n).length * 0.62 + 0.7) * size;
+      // If the best spot is occupied or off the card, slide along the street to the nearest free one.
+      for (let shift = 0; shift < line.length; shift = shift <= 0 ? -shift + 1 : -shift) {
+        const i = best.i + shift;
+        if (i < 0 || i >= line.length) continue;
+        const [nx, ny] = left(i);
+        const x = line[i][0] + nx * sign * offset;
+        const y = line[i][1] + ny * sign * offset;
+        const box = [[x - w / 2, y], [x, y], [x + w / 2, y]];
+        if (!box.every(inView) || near(box, taken, size * 1.5)) continue;
+        taken.push(...box);
+        const h = size * 1.45;
+        svg +=
+          `<g class="num ${kind}"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" ` +
+          `height="${h.toFixed(1)}" rx="${(h * 0.25).toFixed(1)}" stroke-width="${(size * 0.12).toFixed(2)}"/>` +
+          `<text font-size="${size.toFixed(2)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${house.n}</text></g>`;
+        break;
+      }
+    }
   }
   return { svg, taken };
 }
