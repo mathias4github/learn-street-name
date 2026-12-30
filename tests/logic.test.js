@@ -98,4 +98,10 @@ test('flash cards: one front and one back per street, backs mirrored for duplex'
   const fold = renderCards({ streets }, 'fold');
   assert.equal(fold.match(/<section/g).length, 1);
   assert.ok(!/NaN/.test(duplex + fold));
+  assert.ok(!/class="lbl"/.test(duplex));
+  // With labels, a card names its neighbours but never the street it asks for.
+  const cards = renderCards({ streets }, 'duplex', true).split('class="card front"').slice(1);
+  assert.match(cards[0], /class="lbl"[^>]*>B</);
+  assert.ok(!/class="lbl"[^>]*>A</.test(cards[0]));
+  assert.ok(!/NaN/.test(cards.join('')));
 });

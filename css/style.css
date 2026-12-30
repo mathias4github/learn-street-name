@@ -105,6 +105,11 @@ label.check input { width: 22px; height: 22px; }
 .card .main .hl { stroke: #e03131; stroke-width: 1.9mm; }
 .card .inset .ctx { stroke: #9aa3ad; stroke-width: .2mm; }
 .card .inset .hl { stroke: #e03131; stroke-width: .5mm; }
+.card .lbl {
+  font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 500; fill: #1f2933;
+  stroke: #fff; stroke-linejoin: round; paint-order: stroke;
+  text-anchor: middle; dominant-baseline: central;
+}
 .card .spot { fill: none; stroke: #e03131; stroke-width: .35mm; vector-effect: non-scaling-stroke; }
 
 @page { size: A4 portrait; margin: 0; }

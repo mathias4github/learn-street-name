@@ -462,12 +462,15 @@ function showPrint(area) {
         <option value="duplex">Beidseitig drucken (an der langen Kante wenden)</option>
         <option value="fold">Einseitig drucken, in der Mitte falten</option>
       </select></label>
+      <label class="check"><input id="labels" type="checkbox" checked>
+        Namen der umliegenden Straßen eintragen</label>
       <button id="doprint" class="btn primary">Drucken</button>
     </main>
     <div id="cards"></div>
     <p class="credit">Kartendaten © OpenStreetMap-Mitwirkende (ODbL)</p>`;
-  const render = () => ($('#cards').innerHTML = renderCards(area, $('#layout').value));
+  const render = () => ($('#cards').innerHTML = renderCards(area, $('#layout').value, $('#labels').checked));
   $('#layout').onchange = render;
+  $('#labels').onchange = render;
   $('#doprint').onclick = () => window.print();
   render();
 }
