@@ -19,6 +19,7 @@ gedacht für Gruppen wie Feuerwehr, Rettungsdienst oder Zusteller, die alle dass
   Straßen kommen in derselben Runde noch einmal.
 - **Karteikarten drucken:** A7-Karten auf A4, vorne Kartenausschnitt mit markierter Straße und Lageübersicht,
   hinten der Name – beidseitig oder einseitig zum Falten. Auf Wunsch sind die umliegenden Straßen beschriftet und in der gesuchten Straße die erste und letzte Hausnummer je Straßenseite eingetragen (ungerade hell, gerade dunkel), bei verzweigten Straßen zusätzlich die Nummern an jedem Ende.
+- **Street View:** Nach jeder Antwort und beim Erkunden öffnet ein Knopf Google Street View an der jeweiligen Straße.
 - **Offline:** Nach dem ersten Laden funktioniert das Lernen ohne Netz; die App lässt sich auf dem Startbildschirm installieren.
 
 Die Lernkarte wird aus den Straßengeometrien selbst gezeichnet und enthält deshalb keine Beschriftungen.

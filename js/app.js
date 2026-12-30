@@ -274,6 +274,18 @@ function showArea(area) {
   };
 }
 
+/** A point on the street itself (middle of its longest piece), so Street View opens on the road. */
+function midpointOf(street) {
+  const longest = street.lines.reduce((a, b) => (b.length > a.length ? b : a));
+  return longest[Math.floor(longest.length / 2)];
+}
+
+/** Link that opens Google Street View at the given place in a new tab or the Maps app. */
+function streetViewLink([lat, lon], cls = '') {
+  const url = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`;
+  return `<a class="${cls}" href="${url}" target="_blank" rel="noopener">Street View</a>`;
+}
+
 // ---------- quiz ----------------------------------------------------------------------------
 
 function streetMap(el, area) {
@@ -335,7 +347,10 @@ function showQuiz(area, mode) {
       <i style="background:${BOX_COLORS[4]}"></i>gelernt</p>`;
     m.map.on('click', (e) => {
       const s = m.pick(e.latlng);
-      if (s) L.popup().setLatLng(e.latlng).setContent(`<strong>${esc(s.name)}</strong>`).openOn(m.map);
+      if (!s) return;
+      const here = [e.latlng.lat, e.latlng.lng];
+      L.popup().setLatLng(e.latlng)
+        .setContent(`<strong>${esc(s.name)}</strong><br>${streetViewLink(here)}`).openOn(m.map);
     });
     return;
   }
@@ -358,7 +373,8 @@ function showQuiz(area, mode) {
     // Missed streets come back a little later in the same session.
     if (!correct) queue.splice(Math.min(3, queue.length), 0, { name: q.name, first: false });
     panel.innerHTML = `<p class="feedback ${correct ? 'ok' : 'bad'}">${message}</p>
-      <button id="next" class="btn primary">Weiter</button>`;
+      <div class="row">${streetViewLink(midpointOf(byName.get(q.name)), 'btn')}
+      <button id="next" class="btn primary">Weiter</button></div>`;
     $('#next').onclick = next;
     $('#next').focus();
   };
