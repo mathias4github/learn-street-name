@@ -191,9 +191,12 @@ async function loadArea(def, name, statusEl, button) {
   statusEl.className = 'hint';
   statusEl.textContent = 'Straßen werden von OpenStreetMap geladen …';
   try {
-    const streets = await osm.fetchStreets(def);
+    const { streets, numbers } = await osm.fetchArea(def);
     if (!streets.length) throw new Error('empty');
-    store.saveArea({ def, name, streets, fetchedAt: Date.now() });
+    // Only the house numbers of streets we teach are kept, to save device storage.
+    const known = new Set(streets.map((st) => st.name));
+    for (const street of Object.keys(numbers)) if (!known.has(street)) delete numbers[street];
+    store.saveArea({ def, name, streets, numbers, fetchedAt: Date.now() });
     go(`#area=${enc(def)}`);
   } catch (err) {
     statusEl.className = 'hint error';
@@ -464,13 +467,21 @@ function showPrint(area) {
       </select></label>
       <label class="check"><input id="labels" type="checkbox" checked>
         Namen der umliegenden Straßen eintragen</label>
+      <label class="check"><input id="numbers" type="checkbox" ${area.numbers ? 'checked' : 'disabled'}>
+        Hausnummern der gesuchten Straße eintragen</label>
+      ${area.numbers ? '' : '<p class="hint">Für Hausnummern das Gebiet einmal über „Straßen neu laden“ aktualisieren.</p>'}
       <button id="doprint" class="btn primary">Drucken</button>
     </main>
     <div id="cards"></div>
     <p class="credit">Kartendaten © OpenStreetMap-Mitwirkende (ODbL)</p>`;
-  const render = () => ($('#cards').innerHTML = renderCards(area, $('#layout').value, $('#labels').checked));
+  const render = () =>
+    ($('#cards').innerHTML = renderCards(area, $('#layout').value, {
+      labels: $('#labels').checked,
+      numbers: $('#numbers').checked,
+    }));
   $('#layout').onchange = render;
   $('#labels').onchange = render;
+  $('#numbers').onchange = render;
   $('#doprint').onclick = () => window.print();
   render();
 }

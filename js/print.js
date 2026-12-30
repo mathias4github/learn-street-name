@@ -13,7 +13,9 @@ const pathOf = (lines, proj) =>
     .join('');
 
 /** Returns HTML for all cards. layout: "duplex" (fronts and backs on separate pages) or "fold". */
-export function renderCards(area, layout, withLabels = false) {
+export function renderCards(area, layout, opts = {}) {
+  const withLabels = !!opts.labels;
+  const houseNumbers = (opts.numbers && area.numbers) || {};
   const all = bboxOf(area.streets.flatMap((s) => s.lines));
   const proj = projector((all[0] + all[2]) / 2, (all[1] + all[3]) / 2);
   const [x0, y1] = proj([all[0], all[1]]);
@@ -40,11 +42,14 @@ export function renderCards(area, layout, withLabels = false) {
     const halfW = Math.max(MIN_HALF_WIDTH, ((bx1 - bx0) / 2) * 1.3, ((by1 - by0) / 2) * 1.3 * ratio);
     const halfH = halfW / ratio;
     const d = pathOf(s.lines, proj);
+    const view = makeView(cx, cy, halfW, halfH);
+    const nums = numbers((houseNumbers[s.name] || []).map(([n, lat, lon]) => [n, ...proj([lat, lon])]), view);
+    const taken = [...nums.taken];
     const r = Math.max(overview[2], overview[3]) * 0.04;
     return `<div class="card front">
       <svg class="main" viewBox="${cx - halfW} ${cy - halfH} ${2 * halfW} ${2 * halfH}" preserveAspectRatio="xMidYMid slice">
         <use href="#lsn-all" class="ctx"/><path d="${d}" class="hl"/>
-        ${withLabels ? labels(sampled, s.name, cx, cy, halfW, halfH) : ''}
+        ${withLabels ? labels(sampled, s.name, view, taken) : ''}${nums.svg}
       </svg>
       <svg class="inset" viewBox="${overview.join(' ')}" preserveAspectRatio="xMidYMid meet">
         <use href="#lsn-all" class="ctx"/><path d="${d}" class="hl"/>
@@ -122,15 +127,10 @@ function resample(line, step) {
   return pts;
 }
 
-/**
- * Name labels for all streets around the highlighted one. Each label is a straight piece of text
- * laid along its street; positions that would run out of the card, into the overview map, over
- * the highlighted street or over another label are skipped.
- */
-function labels(sampled, ownName, cx, cy, halfW, halfH) {
+/** Scale and visibility test for one card; coordinates are metres. */
+function makeView(cx, cy, halfW, halfH) {
   const mm = (2 * halfW) / CARD_W; // metres per printed millimetre
   const fs = FONT_MM * mm;
-  const step = fs / 2;
   const edge = 1.5 * mm;
   const inView = ([x, y]) =>
     Math.abs(x - cx) < halfW - edge &&
@@ -138,9 +138,53 @@ function labels(sampled, ownName, cx, cy, halfW, halfH) {
     !(x > cx + halfW - INSET_MM[0] * mm && y < cy - halfH + INSET_MM[1] * mm);
   const near = (pts, others, dist) =>
     pts.some(([x, y]) => others.some(([ox, oy]) => Math.abs(x - ox) < dist && Math.abs(y - oy) < dist && Math.hypot(x - ox, y - oy) < dist));
+  return { mm, fs, step: fs / 2, inView, near };
+}
 
-  const own = sampled.find((s) => s.name === ownName).runs.flatMap((l) => resample(l, step));
+/**
+ * A readable selection of house numbers at their houses: first and last, then every tenth and
+ * every fifth as far as there is room. `list` holds [number, x, y].
+ */
+function numbers(list, view) {
+  const { fs, inView, near } = view;
+  const size = fs * 0.9;
+  const byInt = new Map();
+  for (const [label, x, y] of list) {
+    const n = parseInt(label, 10);
+    // Prefer the plain number over variants like "12a".
+    if (!Number.isNaN(n) && (!byInt.has(n) || label === String(n))) byInt.set(n, [x, y]);
+  }
+  const all = [...byInt.keys()].sort((a, b) => a - b);
+  const order = [
+    all[0], all[all.length - 1],
+    ...all.filter((n) => n % 10 === 0),
+    ...all.filter((n) => n % 5 === 0),
+    ...all.filter((n) => n === 1 || n === 2),
+  ];
   const taken = [];
+  const done = new Set();
+  let svg = '';
+  for (const n of order) {
+    if (n === undefined || done.has(n)) continue;
+    const [x, y] = byInt.get(n);
+    // A number is about two glyphs wide; reserve that much room around its centre.
+    const box = [[x - size * 0.5, y], [x, y], [x + size * 0.5, y]];
+    if (!box.every(inView) || near(box, taken, size * 1.5)) continue;
+    done.add(n);
+    taken.push(...box);
+    svg += `<text class="num" font-size="${size.toFixed(2)}" stroke-width="${(size * 0.3).toFixed(2)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${n}</text>`;
+  }
+  return { svg, taken };
+}
+
+/**
+ * Name labels for all streets around the highlighted one. Each label is a straight piece of text
+ * laid along its street; positions that would run out of the card, into the overview map, over
+ * the highlighted street or over another label are skipped.
+ */
+function labels(sampled, ownName, view, taken) {
+  const { fs, step, inView, near } = view;
+  const own = sampled.find((s) => s.name === ownName).runs.flatMap((l) => resample(l, step));
   const out = [];
 
   for (const street of sampled) {

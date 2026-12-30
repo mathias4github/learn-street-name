@@ -28,21 +28,38 @@ export function isValidDef(def) {
 
 export function buildQuery(def) {
   const filter = `[highway~"^(${HIGHWAY_CLASSES.join('|')})$"][name]`;
+  const addr = '["addr:housenumber"]["addr:street"]';
   const head = '[out:json][timeout:60];';
+  let within;
   if (def[0] === 'p') {
     const poly = decodePolyline(def.slice(1)).map(([a, b]) => `${a} ${b}`).join(' ');
-    return `${head}way(poly:"${poly}")${filter};out geom;`;
+    within = `(poly:"${poly}")`;
+  } else {
+    // Classic area ids (relation + 3.6e9, way + 2.4e9) work on every Overpass server version.
+    const areaId = (def[0] === 'r' ? 3600000000 : 2400000000) + Number(def.slice(1));
+    within = '(area.a)';
+    return `${head}area(${areaId})->.a;way${within}${filter};out geom;nwr${within}${addr};out tags center;`;
   }
-  // Classic area ids (relation + 3.6e9, way + 2.4e9) work on every Overpass server version.
-  const areaId = (def[0] === 'r' ? 3600000000 : 2400000000) + Number(def.slice(1));
-  return `${head}area(${areaId})->.a;way(area.a)${filter};out geom;`;
+  return `${head}way${within}${filter};out geom;nwr${within}${addr};out tags center;`;
+}
+
+/** House numbers per street name: { "Hauptstraße": [["12a", lat, lon], ...] }. */
+export function parseNumbers(json) {
+  const byStreet = {};
+  for (const el of json.elements || []) {
+    const tags = el.tags || {};
+    const pos = el.center || el;
+    if (!tags['addr:housenumber'] || !tags['addr:street'] || el.geometry || pos.lat == null) continue;
+    (byStreet[tags['addr:street'].trim()] ||= []).push([tags['addr:housenumber'].trim(), round(pos.lat), round(pos.lon)]);
+  }
+  return byStreet;
 }
 
 /** Merge Overpass ways into one entry per street name. */
 export function parseStreets(json) {
   const byName = new Map();
   for (const el of json.elements || []) {
-    if (el.type !== 'way' || !el.geometry || !el.tags || !el.tags.name) continue;
+    if (el.type !== 'way' || !el.geometry || !el.tags || !el.tags.name || !el.tags.highway) continue;
     const name = el.tags.name.trim();
     const line = el.geometry.map((g) => [round(g.lat), round(g.lon)]);
     if (line.length < 2) continue;
@@ -59,13 +76,14 @@ export function parseStreets(json) {
 
 const round = (v) => Math.round(v * 1e5) / 1e5;
 
-export async function fetchStreets(def) {
+/** Downloads an area: { streets, numbers }. */
+export async function fetchArea(def) {
   const body = 'data=' + encodeURIComponent(buildQuery(def));
   const failures = [];
   for (const url of OVERPASS) {
     const host = new URL(url).host;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 70000);
+    const timer = setTimeout(() => ctrl.abort(), 90000);
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -84,7 +102,7 @@ export async function fetchStreets(def) {
         throw new Error(msg ? msg[0].trim().slice(0, 120) : 'keine gültige Antwort');
       }
       if (json.remark && !(json.elements || []).length) throw new Error(json.remark.slice(0, 120));
-      return parseStreets(json);
+      return { streets: parseStreets(json), numbers: parseNumbers(json) };
     } catch (err) {
       failures.push(`${host}: ${err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message}`);
     } finally {

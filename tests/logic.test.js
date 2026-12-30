@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodePolyline, distToLines, distMeters, encodePolyline } from '../js/geo.js';
-import { buildQuery, isValidDef, parseStreets, polygonDef } from '../js/osm.js';
+import { buildQuery, isValidDef, parseNumbers, parseStreets, polygonDef } from '../js/osm.js';
 import * as srs from '../js/srs.js';
 import { renderCards } from '../js/print.js';
 
@@ -32,7 +32,7 @@ test('area definitions and queries', () => {
 });
 
 test('ways with the same name are merged into one street', () => {
-  const way = (name, coords) => ({ type: 'way', tags: { name }, geometry: coords.map(([lat, lon]) => ({ lat, lon })) });
+  const way = (name, coords) => ({ type: 'way', tags: { name, highway: 'residential' }, geometry: coords.map(([lat, lon]) => ({ lat, lon })) });
   const streets = parseStreets({
     elements: [
       way('Zeppelinstraße', [[50, 7], [50.001, 7]]),
@@ -43,6 +43,15 @@ test('ways with the same name are merged into one street', () => {
   });
   assert.deepEqual(streets.map((s) => s.name), ['Ahornweg', 'Zeppelinstraße']);
   assert.equal(streets[1].lines.length, 2);
+  const numbers = parseNumbers({
+    elements: [
+      way('Ahornweg', [[50, 7], [50.001, 7]]),
+      { type: 'node', lat: 50.0001, lon: 7.0002, tags: { 'addr:street': 'Ahornweg', 'addr:housenumber': '3' } },
+      { type: 'way', center: { lat: 50.0003, lon: 7.0004 }, tags: { 'addr:street': 'Ahornweg', 'addr:housenumber': '12a' } },
+      { type: 'node', lat: 50, lon: 7, tags: { 'addr:housenumber': '9' } },
+    ],
+  });
+  assert.deepEqual(numbers, { Ahornweg: [['3', 50.0001, 7.0002], ['12a', 50.0003, 7.0004]] });
   assert.deepEqual(streets[1].bbox, [50, 7, 50.002, 7.001]);
 });
 
@@ -100,8 +109,15 @@ test('flash cards: one front and one back per street, backs mirrored for duplex'
   assert.ok(!/NaN/.test(duplex + fold));
   assert.ok(!/class="lbl"/.test(duplex));
   // With labels, a card names its neighbours but never the street it asks for.
-  const cards = renderCards({ streets }, 'duplex', true).split('class="card front"').slice(1);
+  const cards = renderCards({ streets }, 'duplex', { labels: true }).split('class="card front"').slice(1);
   assert.match(cards[0], /class="lbl"[^>]*>B</);
   assert.ok(!/class="lbl"[^>]*>A</.test(cards[0]));
   assert.ok(!/NaN/.test(cards.join('')));
+  // House numbers appear only on the card of their own street: first, last and round numbers.
+  const list = Array.from({ length: 24 }, (_, i) => [String(i + 1), 50 + (i % 2 ? 0.0001 : -0.0001), 7 + i * 0.00008]);
+  const withNums = renderCards({ streets, numbers: { A: list } }, 'duplex', { numbers: true }).split('class="card front"').slice(1);
+  const shown = [...withNums[0].matchAll(/class="num"[^>]*>(\d+)</g)].map((m) => +m[1]);
+  assert.ok(shown.includes(1) && shown.includes(24) && shown.includes(10) && shown.includes(20));
+  assert.ok(shown.length < 12);
+  assert.ok(!/class="num"/.test(withNums[1]));
 });

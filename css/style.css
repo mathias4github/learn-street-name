@@ -110,6 +110,11 @@ label.check input { width: 22px; height: 22px; }
   stroke: #fff; stroke-linejoin: round; paint-order: stroke;
   text-anchor: middle; dominant-baseline: central;
 }
+.card .num {
+  font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 700; fill: #c92a2a;
+  stroke: #fff; stroke-linejoin: round; paint-order: stroke;
+  text-anchor: middle; dominant-baseline: central;
+}
 .card .spot { fill: none; stroke: #e03131; stroke-width: .35mm; vector-effect: non-scaling-stroke; }
 
 @page { size: A4 portrait; margin: 0; }
