@@ -7,6 +7,9 @@ gedacht für Gruppen wie Feuerwehr, Rettungsdienst oder Zusteller, die alle dass
 
 - **Gebiet anlegen:** Ortsteil per Namen suchen (Grenze aus OpenStreetMap) oder die Grenze selbst in die Karte zeichnen.
   Geladen werden alle benannten, befahrbaren Straßen sowie Fußgängerzonen.
+- **Kerngebiet plus Umgebung:** Optional lässt sich eine umgebende Stadt hinzufügen, von der nur die
+  Hauptverkehrsstraßen gelernt werden. Welche Straßenklassen dazuzählen (Bundes-, Landes-, Kreis- und
+  Sammelstraßen), ist nachträglich einstellbar; pro Runde wählt man Kerngebiet, Umgebung oder beides.
 - **Link teilen:** Der Link enthält nur die Gebietsdefinition. Wer ihn öffnet, bekommt dasselbe Gebiet.
   Es gibt keine Konten; der Lernstand bleibt auf dem eigenen Gerät.
 - **Lernmodi**

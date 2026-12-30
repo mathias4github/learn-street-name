@@ -12,7 +12,7 @@ const esc = (s) =>
 const enc = encodeURIComponent;
 const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende';
 
-const COLORS = { base: '#8a94a3', ask: '#e8590c', right: '#2b8a3e', wrong: '#e03131' };
+const COLORS = { base: '#8a94a3', main: '#5a6472', ask: '#e8590c', right: '#2b8a3e', wrong: '#e03131' };
 const BOX_COLORS = ['#adb5bd', '#e03131', '#f08c00', '#f08c00', '#2b8a3e', '#2b8a3e'];
 
 let cleanup = null; // tears down the map of the current view
@@ -40,13 +40,36 @@ function route() {
   for (const key of ['area', 'quiz', 'print']) {
     const def = p.get(key);
     if (!def) continue;
-    const area = store.getArea(def);
-    if (!area) return importArea(def, p.get('n'));
+    const raw = store.getArea(def);
+    if (!raw) return importArea(def, p.get('n'), Number(p.get('l')) || undefined);
+    const area = activeArea(raw);
     if (key === 'area') return showArea(area);
     if (key === 'print') return showPrint(area);
     return showQuiz(area, p.get('m') || 'mix');
   }
   showHome();
+}
+
+const LEVELS = [
+  [1, 'nur Bundes- und Schnellstraßen'],
+  [2, 'dazu Landesstraßen und Hauptachsen'],
+  [3, 'dazu Kreis- und Sammelstraßen'],
+];
+
+/**
+ * The area as it is learned right now. For combined areas all main roads of the surroundings are
+ * stored; which of them count is a setting (`level`) that can be changed without a new download.
+ */
+function activeArea(raw) {
+  const level = raw.level || 2;
+  const scope = raw.scope || 'all';
+  return { ...raw, raw, level, scope, streets: raw.streets.filter((s) => !s.outer || s.cls <= level) };
+}
+
+/** Streets that are asked in a round, according to the chosen scope. */
+function scoped(area) {
+  const pool = area.streets.filter((s) => area.scope === 'all' || (area.scope === 'outer') === !!s.outer);
+  return pool.length ? pool : area.streets;
 }
 
 // ---------- home ----------------------------------------------------------------------------
@@ -59,9 +82,10 @@ function showHome() {
       ${areas.length ? '' : '<p class="hint">Lege ein Gebiet an, z.&nbsp;B. deinen Ortsteil. Danach kannst du es per Link an andere weitergeben.</p>'}
       <ul class="list">
         ${areas.map((a) => {
-          const st = srs.stats(namesOf(store.getArea(a.def)), store.getProgress(a.def));
+          const names = namesOf(activeArea(store.getArea(a.def)));
+          const st = srs.stats(names, store.getProgress(a.def));
           return `<li><a href="#area=${enc(a.def)}"><strong>${esc(a.name)}</strong>
-            <span>${a.count} Straßen · ${st.learned} gelernt</span>${progressBar(st)}</a></li>`;
+            <span>${names.length} Straßen · ${st.learned} gelernt</span>${progressBar(st)}</a></li>`;
         }).join('')}
       </ul>
       <a class="btn primary" href="#new">+ Neues Gebiet</a>
@@ -95,6 +119,16 @@ function showSetup() {
         <button id="undo" class="btn" hidden>Punkt zurück</button>
       </div>
       <p id="status" class="hint">Suche einen Ort oder zeichne die Grenze des Gebiets in die Karte.</p>
+      <details>
+        <summary>Umgebung mit Hauptstraßen hinzufügen (optional)</summary>
+        <p class="hint">Z.&nbsp;B. die ganze Stadt: Dort werden zusätzlich nur die Hauptverkehrsstraßen gelernt.</p>
+        <form id="osearch" class="row">
+          <input id="oq" type="search" placeholder="Stadt suchen, z. B. Oberursel" autocomplete="off">
+          <button class="btn">Suchen</button>
+        </form>
+        <ul id="oresults" class="list compact"></ul>
+        <p id="ostatus" class="hint"></p>
+      </details>
       <label>Name des Gebiets <input id="name" type="text" maxlength="60"></label>
       <button id="load" class="btn primary" disabled>Straßen laden</button>
     </main>`;
@@ -181,12 +215,49 @@ function showSetup() {
     redraw();
   });
 
+  // Optional surrounding area (a town boundary) of which only the main roads are learned.
+  const outerOutline = L.featureGroup().addTo(map);
+  let outerDef = null;
+  $('#osearch').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const q = $('#oq').value.trim();
+    if (!q) return;
+    $('#oresults').innerHTML = '<li class="hint">Suche …</li>';
+    try {
+      const places = (await osm.searchPlaces(q)).filter((pl) => pl.def);
+      $('#oresults').innerHTML = places.length
+        ? places.map((pl, i) => `<li><button data-i="${i}">${esc(pl.label)}</button></li>`).join('')
+        : '<li class="hint">Kein Ort mit hinterlegter Grenze gefunden.</li>';
+      $('#oresults').onclick = (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const pl = places[btn.dataset.i];
+        outerDef = pl.def;
+        $('#oresults').innerHTML = '';
+        outerOutline.clearLayers();
+        if (pl.geojson) outerOutline.addLayer(L.geoJSON(pl.geojson, { style: { color: '#1c4e80', fillOpacity: 0.04 } }));
+        map.fitBounds(pl.bounds);
+        $('#ostatus').innerHTML = `Umgebung: <strong>${esc(pl.name)}</strong> (blau umrandet).
+          <button id="oclear" class="linkbtn" type="button">entfernen</button>`;
+        $('#oclear').onclick = () => {
+          outerDef = null;
+          outerOutline.clearLayers();
+          $('#ostatus').textContent = '';
+        };
+      };
+    } catch {
+      $('#oresults').innerHTML = '<li class="hint error">Suche fehlgeschlagen. Besteht eine Internetverbindung?</li>';
+    }
+  });
+
   $('#load').onclick = () => {
-    if (def) loadArea(def, $('#name').value.trim() || 'Mein Gebiet', $('#status'), $('#load'));
+    if (!def) return;
+    const full = outerDef ? `${def}!${outerDef}` : def;
+    loadArea(full, $('#name').value.trim() || 'Mein Gebiet', $('#status'), $('#load'));
   };
 }
 
-async function loadArea(def, name, statusEl, button) {
+async function loadArea(def, name, statusEl, button, keep = {}) {
   if (button) button.disabled = true;
   statusEl.className = 'hint';
   statusEl.textContent = 'Straßen werden von OpenStreetMap geladen …';
@@ -196,7 +267,7 @@ async function loadArea(def, name, statusEl, button) {
     // Only the house numbers of streets we teach are kept, to save device storage.
     const known = new Set(streets.map((st) => st.name));
     for (const street of Object.keys(numbers)) if (!known.has(street)) delete numbers[street];
-    store.saveArea({ def, name, streets, numbers, fetchedAt: Date.now() });
+    store.saveArea({ def, name, streets, numbers, fetchedAt: Date.now(), level: keep.level, scope: keep.scope });
     go(`#area=${enc(def)}`);
   } catch (err) {
     statusEl.className = 'hint error';
@@ -216,13 +287,13 @@ async function loadArea(def, name, statusEl, button) {
 }
 
 /** Opened via a share link: the area is not on this device yet. */
-function importArea(def, name) {
+function importArea(def, name, level) {
   if (!osm.isValidDef(def)) return go('#');
   view.innerHTML = `
     <header><a class="back" href="#">‹</a><h1>${esc(name || 'Gebiet')}</h1></header>
     <main class="page"><p id="status" class="hint"></p>
     <button id="retry" class="btn">Erneut versuchen</button></main>`;
-  const run = () => loadArea(def, name || 'Gebiet', $('#status'), $('#retry'));
+  const run = () => loadArea(def, name || 'Gebiet', $('#status'), $('#retry'), { level });
   $('#retry').onclick = run;
   run();
 }
@@ -230,14 +301,27 @@ function importArea(def, name) {
 // ---------- area overview -------------------------------------------------------------------
 
 function showArea(area) {
+  const combined = area.def.includes('!');
+  const coreCount = area.streets.filter((x) => !x.outer).length;
+  const outerCount = (level) => area.raw.streets.filter((x) => x.outer && x.cls <= level).length;
   const st = srs.stats(namesOf(area), store.getProgress(area.def));
   const settings = store.getSettings();
   const d = enc(area.def);
   view.innerHTML = `
     <header><a class="back" href="#">‹</a><h1>${esc(area.name)}</h1></header>
     <main class="page">
-      <p class="hint">${st.total} Straßen · ${st.learned} sicher gelernt · ${st.boxes[0]} noch neu</p>
+      <p class="hint">${combined
+        ? `${coreCount} Straßen im Kerngebiet · ${st.total - coreCount} Hauptstraßen in der Umgebung`
+        : `${st.total} Straßen`} · ${st.learned} sicher gelernt · ${st.boxes[0]} noch neu</p>
       ${progressBar(st)}
+      ${combined ? `
+      <label>Hauptstraßen der Umgebung <select id="level">${LEVELS.map(([n, text]) =>
+        `<option value="${n}" ${n === area.level ? 'selected' : ''}>${text} (${outerCount(n)})</option>`).join('')}</select></label>
+      <label>Abfragen <select id="scope">
+        <option value="all">Alles gemischt (${st.total})</option>
+        <option value="core" ${area.scope === 'core' ? 'selected' : ''}>Nur Kerngebiet (${coreCount})</option>
+        <option value="outer" ${area.scope === 'outer' ? 'selected' : ''}>Nur Hauptstraßen der Umgebung (${st.total - coreCount})</option>
+      </select></label>` : ''}
       <a class="btn primary" href="#quiz=${d}&m=mix">Lernen (gemischt)</a>
       <a class="btn" href="#quiz=${d}&m=find">Straße auf der Karte finden</a>
       <a class="btn" href="#quiz=${d}&m=name">Markierte Straße benennen</a>
@@ -254,8 +338,16 @@ function showArea(area) {
     <footer>Kartendaten ${ATTRIBUTION}</footer>`;
 
   $('#typing').onchange = (e) => store.setSettings({ ...settings, typing: e.target.checked });
+  if (combined) {
+    // Both are plain settings on the stored area: no new download, the learning progress stays.
+    $('#level').onchange = (e) => {
+      store.saveArea({ ...area.raw, level: Number(e.target.value) });
+      route();
+    };
+    $('#scope').onchange = (e) => store.saveArea({ ...area.raw, scope: e.target.value });
+  }
   $('#share').onclick = async () => {
-    const url = `${location.origin}${location.pathname}#area=${d}&n=${enc(area.name)}`;
+    const url = `${location.origin}${location.pathname}#area=${d}&n=${enc(area.name)}${combined ? `&l=${area.level}` : ''}`;
     try {
       if (navigator.share) await navigator.share({ title: `Straßennamen lernen: ${area.name}`, url });
       else {
@@ -266,7 +358,7 @@ function showArea(area) {
       if (err.name !== 'AbortError') window.prompt('Link kopieren:', url);
     }
   };
-  $('#refresh').onclick = () => loadArea(area.def, area.name, $('#status'), $('#refresh'));
+  $('#refresh').onclick = () => loadArea(area.def, area.name, $('#status'), $('#refresh'), area);
   $('#delete').onclick = () => {
     if (!window.confirm(`„${area.name}“ samt Lernstand von diesem Gerät löschen?`)) return;
     store.deleteArea(area.def);
@@ -288,15 +380,20 @@ function streetViewLink([lat, lon], cls = '') {
 
 // ---------- quiz ----------------------------------------------------------------------------
 
+/** Main roads are drawn stronger than residential streets, as on a normal map. */
+const baseStyle = (s) => ((s.cls || 4) <= 3 ? { color: COLORS.main, weight: 5.5 } : { color: COLORS.base, weight: 3.5 });
+
 function streetMap(el, area) {
   const map = L.map(el, { zoomControl: false, preferCanvas: true, zoomSnap: 0.25 });
   map.attributionControl.setPrefix(false).addAttribution(ATTRIBUTION);
   const layers = new Map();
   for (const s of area.streets) {
-    layers.set(s.name, L.polyline(s.lines, { color: COLORS.base, weight: 4, interactive: false }).addTo(map));
+    layers.set(s.name, L.polyline(s.lines, { ...baseStyle(s), interactive: false }).addTo(map));
   }
-  const all = L.featureGroup([...layers.values()]).getBounds();
-  map.fitBounds(all, { padding: [12, 12] });
+  const boundsOf = (streets) => L.featureGroup(streets.map((s) => layers.get(s.name))).getBounds();
+  const all = boundsOf(area.streets);
+  const fit = (streets) => map.fitBounds(streets ? boundsOf(streets) : all, { padding: [12, 12] });
+  fit();
 
   /** Street closest to a tap, within a finger-sized tolerance. */
   const pick = (latlng) => {
@@ -317,9 +414,9 @@ function streetMap(el, area) {
     return best;
   };
   const paint = (name, color, weight = 7) => layers.get(name).setStyle({ color, weight }).bringToFront();
-  const reset = () => layers.forEach((l) => l.setStyle({ color: COLORS.base, weight: 4 }));
+  const reset = () => area.streets.forEach((s) => layers.get(s.name).setStyle(baseStyle(s)));
   const focus = (s) => map.fitBounds([[s.bbox[0], s.bbox[1]], [s.bbox[2], s.bbox[3]]], { padding: [70, 70], maxZoom: 17 });
-  return { map, pick, paint, reset, focus, all };
+  return { map, pick, paint, reset, focus, fit };
 }
 
 function showQuiz(area, mode) {
@@ -356,7 +453,10 @@ function showQuiz(area, mode) {
   }
 
   let progress = store.getProgress(area.def);
-  const queue = srs.buildSession(namesOf(area), progress).map((name) => ({ name, first: true }));
+  const pool = scoped(area);
+  const core = area.streets.filter((s) => !s.outer);
+  const queue = srs.buildSession(pool.map((s) => s.name), progress).map((name) => ({ name, first: true }));
+  m.fit(pool);
   const total = queue.length;
   let asked = 0;
   let rightFirst = 0;
@@ -446,8 +546,8 @@ function showQuiz(area, mode) {
     if (!q) {
       $('#prompt').textContent = 'Runde geschafft';
       $('#count').textContent = '';
-      m.map.fitBounds(m.all, { padding: [12, 12] });
-      const st = srs.stats(namesOf(area), progress);
+      m.fit(pool);
+      const st = srs.stats(pool.map((s) => s.name), progress);
       panel.innerHTML = `<p class="feedback">${rightFirst} von ${total} auf Anhieb richtig ·
         ${st.learned} von ${st.total} Straßen gelernt</p>
         <div class="row"><button id="again" class="btn primary">Noch eine Runde</button>
@@ -462,7 +562,8 @@ function showQuiz(area, mode) {
       // Do not give the answer away by keeping the map zoomed on the previous street.
       askFind(q);
       m.map.invalidateSize();
-      m.map.fitBounds(m.all, { padding: [12, 12] });
+      // In a combined area, show the core when a core street is asked, otherwise everything.
+      m.fit(byName.get(q.name).outer || !core.length ? null : core);
     } else askName(q);
   }
   next();

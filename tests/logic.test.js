@@ -28,7 +28,13 @@ test('area definitions and queries', () => {
   assert.ok(isValidDef(def));
   assert.match(buildQuery(def), /way\(poly:"50 7 50.01 7 50.01 7.01"\)\[highway~/);
   assert.match(buildQuery('r42'), /area\(3600000042\)->\.a;way\(area\.a\)/);
-  assert.match(buildQuery('w7'), /^\[out:json\]\[timeout:60\];area\(2400000007\)->\.a/);
+  assert.match(buildQuery('w7'), /^\[out:json\]\[timeout:90\];area\(2400000007\)->\.a/);
+  // Combined areas: a core plus the main roads of a surrounding boundary.
+  assert.ok(isValidDef('r42!r7'));
+  assert.ok(isValidDef(def + '!r7'));
+  assert.ok(!isValidDef('r42!p_abc') && !isValidDef('r42!r7!r8'));
+  assert.ok(!/area\.b/.test(buildQuery('r42')));
+  assert.match(buildQuery('r42!r7'), /out count;area\(3600000007\)->\.b;way\(area\.b\)\[highway~"\^\(trunk\|primary\|secondary\|tertiary\)\$"\]\[name\];out geom;$/);
 });
 
 test('ways with the same name are merged into one street', () => {
@@ -53,6 +59,29 @@ test('ways with the same name are merged into one street', () => {
   });
   assert.deepEqual(numbers, { Ahornweg: [['3', 50.0001, 7.0002], ['12a', 50.0003, 7.0004]] });
   assert.deepEqual(streets[1].bbox, [50, 7, 50.002, 7.001]);
+});
+
+test('combined areas: class and zone of each street', () => {
+  const way = (id, name, highway) => ({ type: 'way', id, tags: { name, highway }, geometry: [{ lat: 50, lon: 7 }, { lat: 50.001, lon: 7 }] });
+  const streets = parseStreets({
+    elements: [
+      way(1, 'Ahornweg', 'residential'),
+      way(2, 'Kurmainzer Straße', 'secondary'),
+      { type: 'count', id: 0 },
+      { type: 'count', id: 0 },
+      way(2, 'Kurmainzer Straße', 'secondary'),
+      way(3, 'Kurmainzer Straße', 'secondary'),
+      way(4, 'Hohemarkstraße', 'tertiary'),
+      way(5, 'Nordumgehung', 'trunk'),
+    ],
+  });
+  const info = Object.fromEntries(streets.map((s) => [s.name, [s.cls, !!s.outer, s.lines.length]]));
+  assert.deepEqual(info, {
+    Ahornweg: [4, false, 1],
+    'Kurmainzer Straße': [2, false, 2],
+    Hohemarkstraße: [3, true, 1],
+    Nordumgehung: [1, true, 1],
+  });
 });
 
 test('leitner scheduling', () => {

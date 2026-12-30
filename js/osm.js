@@ -22,25 +22,36 @@ export function polygonDef(points) {
   return 'p' + encodePolyline(points);
 }
 
+const isSimpleDef = (def) =>
+  /^[rw]\d+$/.test(def) || (/^p.{4,}$/.test(def) && decodePolyline(def.slice(1)).length >= 3);
+
+/** "core" or "core!outer": the outer part is a surrounding boundary of which only main roads are learned. */
 export function isValidDef(def) {
-  return /^[rw]\d+$/.test(def) || (/^p.{4,}$/.test(def) && decodePolyline(def.slice(1)).length >= 3);
+  const [core, outer, ...rest] = def.split('!');
+  return !rest.length && isSimpleDef(core) && (outer === undefined || /^[rw]\d+$/.test(outer));
 }
 
+const MAIN_CLASSES = ['trunk', 'primary', 'secondary', 'tertiary'];
+const areaId = (def) => (def[0] === 'r' ? 3600000000 : 2400000000) + Number(def.slice(1));
+
+/**
+ * One request with three parts, separated by "out count" markers: streets of the core area,
+ * its house numbers, and (optionally) the main roads of the surrounding area.
+ * Classic area ids (relation + 3.6e9, way + 2.4e9) work on every Overpass server version.
+ */
 export function buildQuery(def) {
-  const filter = `[highway~"^(${HIGHWAY_CLASSES.join('|')})$"][name]`;
+  const [core, outer] = def.split('!');
+  const named = (classes) => `[highway~"^(${classes.join('|')})$"][name]`;
   const addr = '["addr:housenumber"]["addr:street"]';
-  const head = '[out:json][timeout:60];';
-  let within;
-  if (def[0] === 'p') {
-    const poly = decodePolyline(def.slice(1)).map(([a, b]) => `${a} ${b}`).join(' ');
-    within = `(poly:"${poly}")`;
-  } else {
-    // Classic area ids (relation + 3.6e9, way + 2.4e9) work on every Overpass server version.
-    const areaId = (def[0] === 'r' ? 3600000000 : 2400000000) + Number(def.slice(1));
-    within = '(area.a)';
-    return `${head}area(${areaId})->.a;way${within}${filter};out geom;nwr${within}${addr};out tags center;`;
-  }
-  return `${head}way${within}${filter};out geom;nwr${within}${addr};out tags center;`;
+  let setup = '';
+  let within = '(area.a)';
+  if (core[0] === 'p') {
+    within = `(poly:"${decodePolyline(core.slice(1)).map(([a, b]) => `${a} ${b}`).join(' ')}")`;
+  } else setup = `area(${areaId(core)})->.a;`;
+  let query = `[out:json][timeout:90];${setup}way${within}${named(HIGHWAY_CLASSES)};out geom;out count;`;
+  query += `nwr${within}${addr};out tags center;out count;`;
+  if (outer) query += `area(${areaId(outer)})->.b;way(area.b)${named(MAIN_CLASSES)};out geom;`;
+  return query;
 }
 
 /** House numbers per street name: { "Hauptstraße": [["12a", lat, lon], ...] }. */
@@ -55,21 +66,37 @@ export function parseNumbers(json) {
   return byStreet;
 }
 
-/** Merge Overpass ways into one entry per street name. */
+/** Importance of a road: 1 trunk/primary, 2 secondary, 3 tertiary, 4 everything else. */
+const classOf = (highway) => ({ trunk: 1, primary: 1, secondary: 2, tertiary: 3 }[highway] || 4);
+
+/**
+ * Merge Overpass ways into one entry per street name. Each street gets its class (`cls`) and
+ * `outer: true` if it lies only in the surrounding area, not in the core.
+ */
 export function parseStreets(json) {
   const byName = new Map();
+  const seen = new Set();
+  let part = 0; // 0 core streets, 1 house numbers, 2 main roads of the surrounding area
   for (const el of json.elements || []) {
+    if (el.type === 'count') part++;
     if (el.type !== 'way' || !el.geometry || !el.tags || !el.tags.name || !el.tags.highway) continue;
+    if (seen.has(el.id) && el.id !== undefined) continue; // core ways show up again in the outer part
+    seen.add(el.id);
     const name = el.tags.name.trim();
     const line = el.geometry.map((g) => [round(g.lat), round(g.lon)]);
     if (line.length < 2) continue;
-    if (!byName.has(name)) byName.set(name, []);
-    byName.get(name).push(line);
+    if (!byName.has(name)) byName.set(name, { lines: [], cls: 4, outer: true });
+    const street = byName.get(name);
+    street.lines.push(line);
+    street.cls = Math.min(street.cls, classOf(el.tags.highway));
+    if (part < 2) street.outer = false;
   }
   return [...byName.entries()]
-    .map(([name, lines]) => {
+    .map(([name, { lines, cls, outer }]) => {
       const bbox = bboxOf(lines);
-      return { name, lines, bbox, center: centerOf(bbox) };
+      const street = { name, lines, bbox, center: centerOf(bbox), cls };
+      if (outer) street.outer = true;
+      return street;
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
@@ -83,7 +110,7 @@ export async function fetchArea(def) {
   for (const url of OVERPASS) {
     const host = new URL(url).host;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 90000);
+    const timer = setTimeout(() => ctrl.abort(), 120000);
     try {
       const res = await fetch(url, {
         method: 'POST',
