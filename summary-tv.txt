@@ -1,0 +1,9 @@
+== Apple TV
+Test Case '-[StrassenLernenTVUITests.TVTests testChallengeOnTV]' started.
+2027-01-01 22:20:40.641483+0000 StrassenLernenTVUITests-Runner[29308:83108] [Common] Snapshot request 0x600000c2c300 complete with error: <NSError: 0x600000c407e0; domain: FBSSceneSnapshotErrorDomain; code: 4; "an unrelated condition or state was not satisfied"> {
+2027-01-01 22:20:40.646651+0000 StrassenLernenTVUITests-Runner[29308:83108] [Common] Snapshot request 0x600000c43de0 complete with error: <NSError: 0x600000c2c030; domain: FBSSceneSnapshotErrorDomain; code: 4; "an unrelated condition or state was not satisfied"> {
+Test Case '-[StrassenLernenTVUITests.TVTests testChallengeOnTV]' passed (16.761 seconds).
+	 Executed 1 test, with 0 failures (0 unexpected) in 16.761 (16.762) seconds
+	 Executed 1 test, with 0 failures (0 unexpected) in 16.761 (16.762) seconds
+	 Executed 1 test, with 0 failures (0 unexpected) in 16.761 (16.764) seconds
+** TEST SUCCEEDED **

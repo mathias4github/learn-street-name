@@ -1,0 +1,58 @@
+Test Case '-[StrassenLernenTests.CardTests testBranchingStreetShowsNumbersAtEveryEnd]' started.
+Test Case '-[StrassenLernenTests.CardTests testBranchingStreetShowsNumbersAtEveryEnd]' passed (0.011 seconds).
+Test Case '-[StrassenLernenTests.CardTests testLabelsAndBadges]' started.
+Test Case '-[StrassenLernenTests.CardTests testLabelsAndBadges]' passed (0.003 seconds).
+Test Case '-[StrassenLernenTests.CardTests testPDF]' started.
+Test Case '-[StrassenLernenTests.CardTests testPDF]' passed (0.363 seconds).
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.378 (0.378) seconds
+Test Case '-[StrassenLernenTests.ChallengeTests testJoinCodes]' started.
+Test Case '-[StrassenLernenTests.ChallengeTests testJoinCodes]' passed (0.127 seconds).
+Test Case '-[StrassenLernenTests.ChallengeTests testLiveUpdatesAndRoom]' started.
+Test Case '-[StrassenLernenTests.ChallengeTests testLiveUpdatesAndRoom]' passed (0.005 seconds).
+Test Case '-[StrassenLernenTests.ChallengeTests testPointsAndRanking]' started.
+Test Case '-[StrassenLernenTests.ChallengeTests testPointsAndRanking]' passed (0.001 seconds).
+Test Case '-[StrassenLernenTests.ChallengeTests testPreparedFileName]' started.
+Test Case '-[StrassenLernenTests.ChallengeTests testPreparedFileName]' passed (0.002 seconds).
+Test Case '-[StrassenLernenTests.ChallengeTests testQuestions]' started.
+Test Case '-[StrassenLernenTests.ChallengeTests testQuestions]' passed (0.001 seconds).
+Test Case '-[StrassenLernenTests.ChallengeTests testRaceRanking]' started.
+Test Case '-[StrassenLernenTests.ChallengeTests testRaceRanking]' passed (0.129 seconds).
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.265 (0.275) seconds
+Test Case '-[StrassenLernenTests.CoreTests testAreaDefinitionsAndQueries]' started.
+Test Case '-[StrassenLernenTests.CoreTests testAreaDefinitionsAndQueries]' passed (0.001 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testDistances]' started.
+Test Case '-[StrassenLernenTests.CoreTests testDistances]' passed (0.000 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testLeitnerScheduling]' started.
+Test Case '-[StrassenLernenTests.CoreTests testLeitnerScheduling]' passed (0.001 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testLinks]' started.
+Test Case '-[StrassenLernenTests.CoreTests testLinks]' passed (0.008 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testParsingStreetsNumbersAndZones]' started.
+Test Case '-[StrassenLernenTests.CoreTests testParsingStreetsNumbersAndZones]' passed (0.007 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testPolylineRoundTrip]' started.
+Test Case '-[StrassenLernenTests.CoreTests testPolylineRoundTrip]' passed (0.001 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testSessions]' started.
+Test Case '-[StrassenLernenTests.CoreTests testSessions]' passed (0.002 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testStoreRoundTrip]' started.
+Test Case '-[StrassenLernenTests.CoreTests testStoreRoundTrip]' passed (0.041 seconds).
+Test Case '-[StrassenLernenTests.CoreTests testTolerantNames]' started.
+Test Case '-[StrassenLernenTests.CoreTests testTolerantNames]' passed (0.003 seconds).
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.065 (1.878) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.708 (2.533) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.708 (2.535) seconds
+Test Case '-[StrassenLernenUITests.ChallengeUITests testHostRunsAGame]' started.
+Test Case '-[StrassenLernenUITests.ChallengeUITests testHostRunsAGame]' passed (58.186 seconds).
+Test Case '-[StrassenLernenUITests.ChallengeUITests testPlayerJoinsAndAnswers]' started.
+Test Case '-[StrassenLernenUITests.ChallengeUITests testPlayerJoinsAndAnswers]' passed (26.726 seconds).
+Test Case '-[StrassenLernenUITests.ChallengeUITests testPlayerRunsARace]' started.
+Test Case '-[StrassenLernenUITests.ChallengeUITests testPlayerRunsARace]' passed (19.828 seconds).
+	 Executed 3 tests, with 0 failures (0 unexpected) in 104.740 (104.742) seconds
+Test Case '-[StrassenLernenUITests.ScreenshotTests testCardsAndSetup]' started.
+Test Case '-[StrassenLernenUITests.ScreenshotTests testCardsAndSetup]' passed (26.066 seconds).
+Test Case '-[StrassenLernenUITests.ScreenshotTests testFullRound]' started.
+Test Case '-[StrassenLernenUITests.ScreenshotTests testFullRound]' passed (146.731 seconds).
+Test Case '-[StrassenLernenUITests.ScreenshotTests testWalkthrough]' started.
+Test Case '-[StrassenLernenUITests.ScreenshotTests testWalkthrough]' passed (25.381 seconds).
+	 Executed 3 tests, with 0 failures (0 unexpected) in 198.179 (198.180) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 302.918 (302.923) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 302.918 (302.934) seconds
+** TEST SUCCEEDED **

@@ -1,0 +1,150 @@
+    t =   142.23s Waiting 3.0s for "option" Button to exist
+    t =   143.24s     Checking `Expect predicate `existsNoRetry == 1` for object "option" Button`
+    t =   143.24s         Checking existence of `"option" Button`
+    t =   143.29s Tap "option" Button
+    t =   143.29s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =   143.30s     Find the "option" Button
+    t =   143.33s     Check for interrupting elements affecting "option" Button
+    t =   143.35s     Synthesize event
+    t =   143.65s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =   143.65s Waiting 3.0s for "next" Button to exist
+    t =   144.67s     Checking `Expect predicate `existsNoRetry == 1` for object "next" Button`
+    t =   144.67s         Checking existence of `"next" Button`
+    t =   144.70s Tap "next" Button
+    t =   144.71s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =   144.71s     Find the "next" Button
+    t =   144.75s     Check for interrupting elements affecting "next" Button
+    t =   144.78s     Synthesize event
+    t =   145.10s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =   145.11s Checking existence of `"summary" StaticText`
+    t =   145.15s Waiting 5.0s for "summary" StaticText to exist
+    t =   146.18s     Checking `Expect predicate `existsNoRetry == 1` for object "summary" StaticText`
+    t =   146.18s         Checking existence of `"summary" StaticText`
+    t =   146.38s Tear Down
+Test Case '-[StrassenLernenUITests.ScreenshotTests testFullRound]' passed (146.731 seconds).
+Test Case '-[StrassenLernenUITests.ScreenshotTests testWalkthrough]' started.
+    t =     0.00s Start Test at 2027-01-01 22:18:44.160
+    t =     0.10s Set Up
+    t =     0.11s Open io.github.mathias4github.strassenlernen
+    t =     0.11s     Launch io.github.mathias4github.strassenlernen
+    t =     0.11s         Terminate io.github.mathias4github.strassenlernen:18530
+    t =     3.20s         Setting up automation session
+    t =     4.93s         Wait for io.github.mathias4github.strassenlernen to idle
+    t =     7.07s Waiting 30.0s for "area" Button to exist
+    t =     8.08s     Checking `Expect predicate `existsNoRetry == 1` for object "area" Button`
+    t =     8.08s         Checking existence of `"area" Button`
+    t =     8.33s Tap "area" Button
+    t =     8.33s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =     8.34s     Find the "area" Button
+    t =     8.41s     Check for interrupting elements affecting "area" Button
+    t =     8.45s     Synthesize event
+    t =     8.76s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =     9.27s Waiting 10.0s for "Markierte Straße benennen" Button to exist
+    t =    10.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Markierte Straße benennen" Button`
+    t =    10.32s         Checking existence of `"Markierte Straße benennen" Button`
+    t =    10.54s Tap "Markierte Straße benennen" Button
+    t =    10.54s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    10.55s     Find the "Markierte Straße benennen" Button
+    t =    10.59s     Check for interrupting elements affecting "Markierte Straße benennen" Button
+    t =    10.63s     Synthesize event
+    t =    11.04s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    11.10s Waiting 10.0s for "option" Button to exist
+    t =    12.14s     Checking `Expect predicate `existsNoRetry == 1` for object "option" Button`
+    t =    12.14s         Checking existence of `"option" Button`
+    t =    12.37s Tap "option" Button
+    t =    12.37s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    12.38s     Find the "option" Button
+    t =    12.44s     Check for interrupting elements affecting "option" Button
+    t =    12.48s     Synthesize event
+    t =    12.79s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    12.80s Waiting 5.0s for "next" Button to exist
+    t =    13.86s     Checking `Expect predicate `existsNoRetry == 1` for object "next" Button`
+    t =    13.86s         Checking existence of `"next" Button`
+    t =    14.09s Tap Button (First Match)
+    t =    14.09s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    14.10s     Find the Button (First Match)
+    t =    14.13s     Check for interrupting elements affecting "BackButton" Button
+    t =    14.16s     Synthesize event
+    t =    14.48s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    14.86s Waiting 10.0s for "Straße auf der Karte finden" Button to exist
+    t =    15.90s     Checking `Expect predicate `existsNoRetry == 1` for object "Straße auf der Karte finden" Button`
+    t =    15.90s         Checking existence of `"Straße auf der Karte finden" Button`
+    t =    15.96s Tap "Straße auf der Karte finden" Button
+    t =    15.96s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    15.96s     Find the "Straße auf der Karte finden" Button
+    t =    16.00s     Check for interrupting elements affecting "Straße auf der Karte finden" Button
+    t =    16.04s     Synthesize event
+    t =    16.33s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    16.72s Waiting 10.0s for "map" Other to exist
+    t =    17.72s     Checking `Expect predicate `existsNoRetry == 1` for object "map" Other`
+    t =    17.72s         Checking existence of `"map" Other`
+    t =    17.88s Checking existence of `"next" Button`
+    t =    17.90s Tap "map" Other[0.50, 0.50]
+    t =    17.90s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    17.90s     Find the "map" Other
+    t =    17.93s     Check for interrupting elements affecting "map" Other
+    t =    17.96s     Synthesize event
+    t =    17.96s         Find the "map" Other
+    t =    17.99s         Find the "map" Other
+    t =    18.02s         Find the "map" Other
+    t =    18.35s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    18.35s Waiting 2.0s for "next" Button to exist
+    t =    19.39s     Checking `Expect predicate `existsNoRetry == 1` for object "next" Button`
+    t =    19.39s         Checking existence of `"next" Button`
+    t =    19.41s Checking existence of `"next" Button`
+    t =    19.42s Checking existence of `"next" Button`
+    t =    19.43s Checking existence of `"next" Button`
+    t =    19.45s Checking existence of `"next" Button`
+    t =    19.47s Checking existence of `"next" Button`
+    t =    19.60s Tap Button (First Match)
+    t =    19.60s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    19.60s     Find the Button (First Match)
+    t =    19.66s     Check for interrupting elements affecting "BackButton" Button
+    t =    19.80s     Synthesize event
+    t =    20.10s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    20.47s Waiting 10.0s for "Karte erkunden" Button to exist
+    t =    21.49s     Checking `Expect predicate `existsNoRetry == 1` for object "Karte erkunden" Button`
+    t =    21.49s         Checking existence of `"Karte erkunden" Button`
+    t =    21.54s Tap "Karte erkunden" Button
+    t =    21.54s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    21.55s     Find the "Karte erkunden" Button
+    t =    21.60s     Check for interrupting elements affecting "Karte erkunden" Button
+    t =    21.64s     Synthesize event
+    t =    21.93s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    22.31s Waiting 10.0s for "map" Other to exist
+    t =    23.33s     Checking `Expect predicate `existsNoRetry == 1` for object "map" Other`
+    t =    23.33s         Checking existence of `"map" Other`
+    t =    23.39s Checking existence of `"selected" StaticText`
+    t =    23.41s Tap "map" Other[0.50, 0.50]
+    t =    23.41s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    23.41s     Find the "map" Other
+    t =    23.46s     Check for interrupting elements affecting "map" Other
+    t =    23.48s     Synthesize event
+    t =    23.48s         Find the "map" Other
+    t =    23.54s         Find the "map" Other
+    t =    23.57s         Find the "map" Other
+    t =    23.91s     Wait for io.github.mathias4github.strassenlernen to idle
+    t =    23.92s Waiting 2.0s for "selected" StaticText to exist
+    t =    24.94s     Checking `Expect predicate `existsNoRetry == 1` for object "selected" StaticText`
+    t =    24.94s         Checking existence of `"selected" StaticText`
+    t =    24.96s Checking existence of `"selected" StaticText`
+    t =    24.98s Checking existence of `"selected" StaticText`
+    t =    24.99s Checking existence of `"selected" StaticText`
+    t =    25.14s Tear Down
+Test Case '-[StrassenLernenUITests.ScreenshotTests testWalkthrough]' passed (25.381 seconds).
+Test Suite 'ScreenshotTests' passed at 2027-01-01 22:19:09.539.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 198.179 (198.180) seconds
+Test Suite 'StrassenLernenUITests.xctest' passed at 2027-01-01 22:19:09.539.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 302.918 (302.923) seconds
+Test Suite 'All tests' passed at 2027-01-01 22:19:09.540.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 302.918 (302.934) seconds
+2027-01-01 22:19:10.861 xcodebuild[1791:8612] [MT] IDETestOperationsObserverDebug: 664.312 elapsed -- Testing started completed.
+2027-01-01 22:19:10.861 xcodebuild[1791:8612] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-01 22:19:10.861 xcodebuild[1791:8612] [MT] IDETestOperationsObserverDebug: 664.312 sec, +664.312 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/Library/Developer/Xcode/DerivedData/StrassenLernen-eooigiptxatkjsdlqiypmbtchlxt/Logs/Test/Test-StrassenLernen-2027.01.01_22-07-32-+0000.xcresult
+
+** TEST SUCCEEDED **
+
+Testing started
