@@ -28,7 +28,12 @@ enum Challenge {
         var score: Int
         var lastIndex: Int?
         var lastCorrect = false
+        /// Race: streets answered correctly so far, and the time in milliseconds once all are done.
+        var done = 0
+        var ms = 0
         var rank = 0
+        /// What the ranking shows for this player: points, or in a race the time or the progress.
+        var text = ""
     }
 
     struct Question: Equatable {
@@ -39,17 +44,45 @@ enum Challenge {
         var json: [String: Any] {
             kind == "name" ? ["kind": kind, "name": name, "options": options] : ["kind": kind, "name": name]
         }
+
+        init(kind: String, name: String, options: [String] = []) {
+            self.kind = kind
+            self.name = name
+            self.options = options
+        }
+
+        init?(json: Any?) {
+            guard let q = json as? [String: Any], let kind = q["kind"] as? String, let name = q["name"] as? String else { return nil }
+            self.init(kind: kind, name: name, options: Challenge.list(q["options"]).compactMap { $0 as? String })
+        }
+    }
+
+    /// Lists come back as arrays, or as objects with numeric keys if they had gaps.
+    static func list(_ json: Any?) -> [Any] {
+        if let array = json as? [Any] { return array }
+        guard let keyed = json as? [String: Any] else { return [] }
+        return keyed.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }.map(\.value)
+    }
+
+    /// Race times as m:ss,t
+    static func clock(_ ms: Int) -> String {
+        let tenths = Int((Double(ms) / 100).rounded())
+        return "\(tenths / 600):" + String(format: "%02d", (tenths / 10) % 60) + ",\(tenths % 10)"
     }
 
     struct Room {
         var def: String
         var name: String
         var level: Int
-        var phase: String // lobby, ask, reveal, end
+        var phase: String // lobby, ask, reveal, race, end
         var index: Int
         var total: Int
         var question: Question?
+        /// Race mode: all questions at once. Stays set after the race has ended.
+        var race: [Question] = []
         var players: [Player] // ranked, best first
+
+        var isRace: Bool { !race.isEmpty }
 
         /// Changes whenever the screen has to show something new.
         var step: String { phase == "ask" || phase == "reveal" ? "\(phase)\(index)" : phase }
@@ -64,29 +97,27 @@ enum Challenge {
             phase = q["phase"] as? String ?? "lobby"
             index = q["i"] as? Int ?? 0
             total = q["total"] as? Int ?? 0
-            if let kind = q["kind"] as? String, let asked = q["name"] as? String {
-                // Lists come back as arrays, or as objects with numeric keys if they had gaps.
-                var options = q["options"] as? [String] ?? []
-                if options.isEmpty, let keyed = q["options"] as? [String: Any] {
-                    options = keyed.sorted { $0.key < $1.key }.compactMap { $0.value as? String }
-                }
-                question = Question(kind: kind, name: asked, options: options)
-            }
+            question = Question(json: q)
+            race = Challenge.list(q["list"]).compactMap { Question(json: $0) }
             let list = (root["players"] as? [String: Any] ?? [:]).compactMap { id, value -> Player? in
                 guard let player = value as? [String: Any], let nick = player["nick"] as? String else { return nil }
                 let last = player["last"] as? [String: Any]
                 return Player(id: id, nick: nick, score: player["score"] as? Int ?? 0,
-                              lastIndex: last?["i"] as? Int, lastCorrect: last?["ok"] as? Bool ?? false)
+                              lastIndex: last?["i"] as? Int, lastCorrect: last?["ok"] as? Bool ?? false,
+                              done: player["done"] as? Int ?? 0, ms: player["ms"] as? Int ?? 0)
             }
-            players = Challenge.ranking(list)
+            players = Challenge.ranking(list, race: !race.isEmpty, total: total)
         }
     }
 
-    /// Players sorted by score, best first; equal scores share a rank.
-    static func ranking(_ players: [Player]) -> [Player] {
-        var list = players.sorted { $0.score != $1.score ? $0.score > $1.score : $0.nick < $1.nick }
+    /// Players in ranking order; equal results share a rank. In a race, those who have finished come
+    /// first, fastest first, then the others by the number of streets they have got right.
+    static func ranking(_ players: [Player], race: Bool = false, total: Int = 0) -> [Player] {
+        func key(_ p: Player) -> Int { race ? (p.ms > 0 ? 1_000_000_000 - p.ms : p.done) : p.score }
+        var list = players.sorted { key($0) != key($1) ? key($0) > key($1) : $0.nick < $1.nick }
         for i in list.indices {
-            list[i].rank = i > 0 && list[i - 1].score == list[i].score ? list[i - 1].rank : i + 1
+            list[i].rank = i > 0 && key(list[i - 1]) == key(list[i]) ? list[i - 1].rank : i + 1
+            list[i].text = race ? (list[i].ms > 0 ? clock(list[i].ms) : "\(list[i].done)/\(total)") : "\(list[i].score)"
         }
         return list
     }

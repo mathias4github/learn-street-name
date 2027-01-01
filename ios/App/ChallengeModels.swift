@@ -9,9 +9,11 @@ final class HostModel: ObservableObject {
     @Published private(set) var room: Challenge.Room?
     @Published private(set) var failed = false
     @Published private(set) var deadline: Date?
+    @Published private(set) var raceStarted: Date?
 
     private var step = ""
     private var revealed = -1
+    private var raceEnded = false
     private var listener: Task<Void, Never>?
     private var timer: Task<Void, Never>?
     private var path: String { "rooms/\(code)" }
@@ -55,6 +57,11 @@ final class HostModel: ObservableObject {
                 }
             }
         }
+        if new.phase == "race" {
+            if raceStarted == nil { raceStarted = Date() }
+            // Everyone is through: show the final ranking.
+            if !new.players.isEmpty, new.players.allSatisfy({ $0.ms > 0 }) { finish() }
+        }
         // Everyone has answered: no need to wait for the clock.
         if new.phase == "ask", !new.players.isEmpty, new.players.allSatisfy({ $0.lastIndex == new.index }) {
             reveal(new.index)
@@ -69,7 +76,19 @@ final class HostModel: ObservableObject {
         Task { try? await Live.send("PATCH", path, ["q": q]) }
     }
 
-    func begin() { ask(0) }
+    /// Starts the game: question by question, or as a race with all questions at once.
+    func begin(race: Bool = false) {
+        guard race else { return ask(0) }
+        let q: [String: Any] = ["phase": "race", "list": questions.map(\.json), "total": questions.count]
+        Task { try? await Live.send("PATCH", path, ["q": q]) }
+    }
+
+    /// Ends a race early or once everyone is through.
+    func finish() {
+        guard !raceEnded else { return }
+        raceEnded = true
+        Task { try? await Live.send("PATCH", "\(path)/q", ["phase": "end"]) }
+    }
 
     func reveal(_ index: Int? = nil) {
         guard let room, room.phase == "ask", index == nil || index == room.index, revealed != room.index else { return }
@@ -113,6 +132,18 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var closed = false
     @Published private(set) var given: Given?
     private(set) var score = 0
+
+    /// Race mode: the streets still to get right (the first one is being asked), the feedback on the
+    /// answer just given, and the time once all are done.
+    struct RaceFeedback: Equatable {
+        var correct: Bool
+        var name: String
+        var picked: String?
+    }
+    @Published private(set) var raceQueue: [Challenge.Question] = []
+    @Published private(set) var raceDone = 0
+    @Published private(set) var raceFeedback: RaceFeedback?
+    @Published private(set) var raceTime: Int?
 
     private var started = Date()
     private var step = ""
@@ -161,7 +192,37 @@ final class PlayerModel: ObservableObject {
             if new.phase == "ask" {
                 started = Date()
                 given = nil
+            } else if new.phase == "race" {
+                started = Date()
+                raceQueue = new.race
+                raceDone = 0
+                raceFeedback = nil
+                raceTime = nil
             }
+        }
+    }
+
+    /// Race: a missed street comes back at the end of the queue until it is right.
+    func raceAnswer(_ name: String) {
+        guard room?.phase == "race", raceFeedback == nil, let question = raceQueue.first else { return }
+        let correct = name == question.name
+        raceFeedback = RaceFeedback(correct: correct, name: question.name, picked: question.kind == "find" && !correct ? name : nil)
+        var finished: Int?
+        if correct {
+            raceDone += 1
+            if raceQueue.count == 1 { finished = Int(Date().timeIntervalSince(started) * 1000) }
+            var entry: [String: Any] = ["nick": nick, "done": raceDone]
+            if let finished { entry["ms"] = finished }
+            Task { try? await Live.send("PATCH", "\(path)/players/\(id)", entry) }
+        }
+        Task {
+            // A wrong answer costs time: the correct street stays on screen a little longer.
+            try? await Task.sleep(nanoseconds: correct ? 500_000_000 : 2_000_000_000)
+            guard room?.phase == "race", !raceQueue.isEmpty else { return }
+            let asked = raceQueue.removeFirst()
+            if !correct { raceQueue.append(asked) }
+            raceFeedback = nil
+            if let finished { raceTime = finished }
         }
     }
 

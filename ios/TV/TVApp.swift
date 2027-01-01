@@ -106,6 +106,7 @@ struct TVHostView: View {
             switch room.phase {
             case "lobby": lobby(room)
             case "end": final(room)
+            case "race": raceScreen(room)
             default: game(room)
             }
         } else if model.failed {
@@ -127,9 +128,13 @@ struct TVHostView: View {
                 Text(room.players.isEmpty ? "Noch niemand dabei" : "\(room.players.count) dabei: " + room.players.map(\.nick).sorted().joined(separator: ", "))
                     .font(.title2)
                     .accessibilityIdentifier("players")
-                Button("Starten (\(model.questions.count) Fragen)") { model.begin() }
-                    .disabled(room.players.isEmpty)
-                    .accessibilityIdentifier("action")
+                HStack(spacing: 30) {
+                    Button("Frage für Frage starten") { model.begin() }
+                        .accessibilityIdentifier("action")
+                    Button("Wettrennen starten") { model.begin(race: true) }
+                        .accessibilityIdentifier("race")
+                }
+                .disabled(room.players.isEmpty)
                 Text("\(model.area.name) · \(model.area.pool.count) Straßen · \(Int(Challenge.timeLimit)) Sekunden pro Frage")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -182,6 +187,30 @@ struct TVHostView: View {
                     if asking { model.reveal() } else { model.next() }
                 }
                 .accessibilityIdentifier("action")
+            }
+            .padding(50)
+            .frame(width: 720)
+        }
+    }
+
+    private func raceScreen(_ room: Challenge.Room) -> some View {
+        HStack(spacing: 0) {
+            StreetMap(geometry: geometry, camera: camera)
+                .ignoresSafeArea()
+                .onAppear { camera.fit(geometry.rect(of: model.area.pool.map(\.name)), padding: 60) }
+            VStack(alignment: .leading, spacing: 26) {
+                Text("Wettrennen · Raum \(model.code)").font(.callout).foregroundStyle(.secondary)
+                Text("Wer zuerst alle \(room.total) richtig hat, gewinnt")
+                    .font(.system(size: 48, weight: .bold)).minimumScaleFactor(0.5).lineLimit(3)
+                if let started = model.raceStarted {
+                    TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                        Text(String(Challenge.clock(Int(context.date.timeIntervalSince(started) * 1000)).dropLast(2)))
+                            .font(.title2).monospacedDigit().bold()
+                    }
+                }
+                BoardView(players: room.players, limit: 8).font(.title3)
+                Spacer()
+                Button("Beenden") { model.finish() }.accessibilityIdentifier("stop")
             }
             .padding(50)
             .frame(width: 720)

@@ -43,6 +43,7 @@ struct HostView: View {
     @StateObject private var model: HostModel
     @StateObject private var camera = MapCamera()
     @Environment(\.dismiss) private var dismiss
+    @State private var race = false
     private let geometry: MapGeometry
 
     init(area: Area) {
@@ -71,6 +72,7 @@ struct HostView: View {
             switch room.phase {
             case "lobby": lobby(room)
             case "end": final(room)
+            case "race": raceScreen(room)
             default: game(room)
             }
         } else if model.failed {
@@ -94,7 +96,15 @@ struct HostView: View {
             Text(room.players.isEmpty ? "Noch niemand dabei" : "\(room.players.count) dabei: " + room.players.map(\.nick).sorted().joined(separator: ", "))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("players")
-            Button("Starten (\(model.questions.count) Fragen)") { model.begin() }
+            Picker("Spielart", selection: $race) {
+                Text("Frage für Frage").tag(false)
+                Text("Wettrennen").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("mode")
+            Text(race ? "Alle Fragen sofort – wer zuerst alle richtig hat, gewinnt." : "Alle gleichzeitig – Punkte für richtig und schnell.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Button("Starten (\(model.questions.count) Fragen)") { model.begin(race: race) }
                 .buttonStyle(BigButtonStyle(prominent: true))
                 .disabled(room.players.isEmpty)
                 .opacity(room.players.isEmpty ? 0.5 : 1)
@@ -141,6 +151,33 @@ struct HostView: View {
                             .buttonStyle(BigButtonStyle(prominent: true))
                             .accessibilityIdentifier("next")
                     }
+                }
+            }
+        }
+    }
+
+    private func raceScreen(_ room: Challenge.Room) -> some View {
+        VStack(spacing: 0) {
+            StreetMap(geometry: geometry, camera: camera)
+                .overlay(alignment: .top) { PromptCard(caption: "Wettrennen", title: "\(room.total) Straßen") }
+                .onAppear { camera.fit(geometry.rect(of: model.area.pool.map(\.name))) }
+            panel {
+                VStack(spacing: 12) {
+                    HStack {
+                        Text("Wer zuerst alle richtig hat, gewinnt")
+                        Spacer()
+                        if let started = model.raceStarted {
+                            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                                Text(String(Challenge.clock(Int(context.date.timeIntervalSince(started) * 1000)).dropLast(2)))
+                                    .monospacedDigit().bold()
+                            }
+                        }
+                    }
+                    .font(.subheadline)
+                    BoardView(players: room.players, limit: 6)
+                    Button("Beenden") { model.finish() }
+                        .buttonStyle(BigButtonStyle())
+                        .accessibilityIdentifier("stop")
                 }
             }
         }
@@ -275,11 +312,18 @@ struct PlayerView: View {
     var body: some View {
         VStack(spacing: 0) {
             StreetMap(geometry: geometry, camera: camera, highlights: highlights) { street in
-                if let street, let room = model.room, room.phase == "ask", room.question?.kind == "find" {
+                guard let street, let room = model.room else { return }
+                if room.phase == "ask", room.question?.kind == "find" {
                     model.answer(street.name)
+                } else if room.phase == "race", model.raceQueue.first?.kind == "find" {
+                    model.raceAnswer(street.name)
                 }
             }
-            .overlay(alignment: .top) { if let room = model.room, !model.closed { prompt(room) } }
+            .overlay(alignment: .top) {
+                if let room = model.room, !model.closed {
+                    if room.phase == "race" { racePrompt } else { prompt(room) }
+                }
+            }
             panel { bottom }
         }
         .navigationTitle("Raum \(model.code)")
@@ -287,19 +331,28 @@ struct PlayerView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let room = model.room, room.total > 0, room.phase != "end" {
-                    Text("\(room.index + 1)/\(room.total)").monospacedDigit()
+                    Text(room.phase == "race" ? "\(model.raceDone)/\(room.total)" : "\(room.index + 1)/\(room.total)").monospacedDigit()
                 }
             }
         }
         .onAppear { camera.fit(geometry.bounds) }
         .onDisappear { model.close() }
         .onChange(of: model.room?.step) { _, _ in frame() }
+        .onChange(of: model.raceQueue.first) { _, _ in frame() }
+        .onChange(of: model.raceFeedback) { _, _ in frame() }
     }
 
     private var highlights: [String: MapStyle] {
         guard let room = model.room, let q = room.question, !model.closed else { return [:] }
         var styles: [String: MapStyle] = [:]
         switch room.phase {
+        case "race":
+            if let feedback = model.raceFeedback {
+                if let picked = feedback.picked { styles[picked] = MapStyle(color: .wrong, width: 7) }
+                styles[feedback.name] = MapStyle(color: .right, width: 7)
+            } else if let current = model.raceQueue.first, current.kind == "name", model.raceTime == nil {
+                styles[current.name] = MapStyle(color: .ask, width: 7)
+            }
         case "ask":
             if q.kind == "name" { styles[q.name] = MapStyle(color: .ask, width: 7) }
             if let picked = model.given?.picked { styles[picked] = MapStyle(color: .ask, width: 7) }
@@ -314,7 +367,28 @@ struct PlayerView: View {
         return styles
     }
 
+    @ViewBuilder private var racePrompt: some View {
+        if let feedback = model.raceFeedback {
+            PromptCard(caption: feedback.correct ? "Richtig" : "Richtig ist", title: feedback.name)
+        } else if model.raceTime == nil, let current = model.raceQueue.first {
+            if current.kind == "find" {
+                PromptCard(caption: "Wo ist", title: current.name)
+            } else {
+                PromptCard(caption: "Wie heißt", title: "diese Straße?")
+            }
+        }
+    }
+
     private func frame() {
+        if model.room?.phase == "race" {
+            let street = model.raceFeedback?.name ?? model.raceQueue.first.flatMap { $0.kind == "name" ? $0.name : nil }
+            if let street, model.raceTime == nil, known.contains(street) {
+                camera.fit(geometry.rect(of: [street]).insetBy(dx: -120, dy: -120), padding: 40, maxScale: 2)
+            } else {
+                camera.fit(geometry.bounds)
+            }
+            return
+        }
         guard let room = model.room, let q = room.question else { return }
         switch room.phase {
         case "ask" where q.kind == "find", "end":
@@ -336,6 +410,8 @@ struct PlayerView: View {
             }
         } else if let room = model.room {
             switch room.phase {
+            case "race":
+                raceBottom(room)
             case "ask":
                 if model.given != nil {
                     Label("Antwort gespeichert. Warte auf die anderen …", systemImage: "hourglass")
@@ -365,7 +441,7 @@ struct PlayerView: View {
                 }
             case "end":
                 VStack(spacing: 12) {
-                    Text(model.me.map { "Platz \($0.rank) von \(room.players.count) · \($0.score) Punkte" } ?? "Endstand")
+                    Text(model.me.map { "Platz \($0.rank) von \(room.players.count) · \(room.isRace ? $0.text : "\($0.score) Punkte")" } ?? "Endstand")
                         .font(.title3.weight(.bold))
                         .accessibilityIdentifier("final")
                     BoardView(players: room.players, me: model.id, limit: 5)
@@ -378,6 +454,36 @@ struct PlayerView: View {
             }
         } else {
             ProgressView("Verbinde …").frame(maxWidth: .infinity, minHeight: 44)
+        }
+    }
+
+    @ViewBuilder private func raceBottom(_ room: Challenge.Room) -> some View {
+        if let time = model.raceTime {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Alle \(room.total) richtig in \(Challenge.clock(time)). Warte auf die anderen …")
+                    .font(.body.weight(.medium)).foregroundStyle(Color.right)
+                    .accessibilityIdentifier("racedone")
+                BoardView(players: room.players, me: model.id, limit: 4)
+            }
+        } else if let feedback = model.raceFeedback {
+            Label(feedback.correct ? "Richtig!" : "Falsch – kommt noch einmal",
+                  systemImage: feedback.correct ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .font(.body.weight(.medium))
+                .foregroundStyle(feedback.correct ? Color.right : Color.wrong)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityIdentifier("racefeedback")
+        } else if let current = model.raceQueue.first, current.kind == "name" {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                ForEach(current.options, id: \.self) { option in
+                    Button(option) { model.raceAnswer(option) }
+                        .buttonStyle(BigButtonStyle())
+                        .accessibilityIdentifier("option")
+                }
+            }
+        } else {
+            Label("Tippe die Straße in der Karte an.", systemImage: "hand.tap")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
     }
 

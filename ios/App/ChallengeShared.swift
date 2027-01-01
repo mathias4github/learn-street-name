@@ -16,7 +16,7 @@ struct BoardView: View {
                     Text("\(player.rank).").bold().frame(minWidth: 28, alignment: .leading)
                     Text(player.nick).lineLimit(1)
                     Spacer()
-                    Text("\(player.score)").monospacedDigit()
+                    Text(player.text).monospacedDigit()
                 }
                 .fontWeight(player.id == me ? .semibold : .regular)
                 .padding(.horizontal, 12)

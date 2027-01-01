@@ -248,6 +248,24 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(ranks.map(\.rank), [1, 2, 2])
     }
 
+    func testRaceRanking() {
+        XCTAssertEqual(Challenge.clock(83400), "1:23,4")
+        let ranks = Challenge.ranking([
+            .init(id: "a", nick: "Ann", score: 0, done: 10, ms: 90000), .init(id: "b", nick: "Bo", score: 0, done: 7),
+            .init(id: "c", nick: "Cy", score: 0, done: 10, ms: 61000), .init(id: "d", nick: "Di", score: 0, done: 9),
+        ], race: true, total: 10)
+        XCTAssertEqual(ranks.map(\.nick), ["Cy", "Ann", "Di", "Bo"])
+        XCTAssertEqual(ranks.map(\.text), ["1:01,0", "1:30,0", "9/10", "7/10"])
+        let questions: [[String: Any]] = [["kind": "find", "name": "A"], ["kind": "name", "name": "B", "options": ["A", "B"]]]
+        let q: [String: Any] = ["phase": "race", "total": 2, "list": questions]
+        let player: [String: Any] = ["nick": "Ann", "done": 1]
+        let json: [String: Any] = ["meta": ["def": "r1"], "q": q, "players": ["x": player]]
+        let room = Challenge.Room(json)
+        XCTAssertEqual(room?.isRace, true)
+        XCTAssertEqual(room?.race.map(\.name), ["A", "B"])
+        XCTAssertEqual(room?.players.first?.text, "1/2")
+    }
+
     func testQuestions() {
         let area = DemoData.area()
         let questions = Challenge.buildQuestions(pool: area.pool, all: area.activeStreets, count: 6)
