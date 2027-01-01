@@ -124,17 +124,20 @@ struct StreetMap: View {
                 }
             }
             .background(Color.mapBackground)
+            #if !os(tvOS)
             .contentShape(Rectangle())
             .gesture(dragGesture.simultaneously(with: zoomGesture))
             .onTapGesture(coordinateSpace: .local) { location in
                 onTap?(pick(location, size: geo.size))
             }
+            #endif
             .onAppear { camera.size = geo.size }
             .onChange(of: geo.size) { _, newSize in camera.size = newSize }
         }
         .accessibilityIdentifier("map")
     }
 
+    #if !os(tvOS)
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
@@ -155,6 +158,7 @@ struct StreetMap: View {
             }
             .onEnded { _ in zoomStart = nil }
     }
+    #endif
 
     /// Street closest to a tap, within a finger-sized tolerance.
     private func pick(_ location: CGPoint, size: CGSize) -> Street? {

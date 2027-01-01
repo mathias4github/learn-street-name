@@ -5,6 +5,7 @@ import * as osm from './osm.js';
 import * as store from './store.js';
 import * as srs from './srs.js';
 import { distMeters } from './geo.js';
+import { qrcode } from '../vendor/qrcode/qrcode.mjs';
 
 export const TIME_LIMIT = 20; // seconds per question
 export const QUESTIONS = 10;
@@ -44,6 +45,14 @@ const roomPath = (code) => `rooms/${code}`;
 const newCode = () => String(1000 + Math.floor(Math.random() * 9000));
 const joinLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
 
+/** The join link as a QR code: phones open it with their camera. */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+
 function board(list, me, limit = 8) {
   const rows = list.slice(0, limit);
   const mine = list.find((p) => p.id === me);
@@ -82,9 +91,9 @@ export function showHost(area, ui) {
   function drawLobby() {
     const list = players();
     $('#lobby').innerHTML = `
-      <p class="hint">Auf dem eigenen Gerät die App öffnen, „Challenge beitreten“ wählen und diesen Code eingeben:</p>
+      <p class="hint">Mit der Handykamera scannen – oder in der App „Challenge beitreten“ wählen und den Code eingeben:</p>
+      <div class="qr">${qrSvg(joinLink(code))}</div>
       <p class="roomcode">${code}</p>
-      <p class="hint">oder direkt: <a href="${joinLink(code)}">${esc(joinLink(code))}</a></p>
       <p><strong>${list.length}</strong> dabei${list.length ? ': ' + list.map((p) => p.esc).join(', ') : ''}</p>
       <button id="start" class="btn primary" ${list.length ? '' : 'disabled'}>Starten (${questions.length} Fragen)</button>
       <p class="hint">${esc(area.name)} · ${pool.length} Straßen · ${TIME_LIMIT} Sekunden pro Frage</p>`;

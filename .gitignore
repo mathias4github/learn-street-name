@@ -3,3 +3,5 @@ _site/
 ios/*.xcodeproj
 ios/App/Info.plist
 ios/UITests/Info.plist
+ios/TV/Info.plist
+ios/TVUITests/Info.plist

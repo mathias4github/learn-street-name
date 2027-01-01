@@ -6,6 +6,17 @@ enum Challenge {
     static let timeLimit = 20.0 // seconds per question
     static let questionCount = 10
 
+    /// The link behind the QR code of a room. Phones without the app open the web app with it.
+    static func joinLink(_ code: String) -> String { "\(AreaLink.webBase)#join=\(code)" }
+
+    /// The room code in a scanned or pasted text: a join link or the bare four digits.
+    static func code(in text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count == 4, trimmed.allSatisfy(\.isNumber) { return trimmed }
+        guard let range = trimmed.range(of: #"join=\d{4}(?!\d)"#, options: .regularExpression) else { return nil }
+        return String(trimmed[range].dropFirst(5))
+    }
+
     /// 500 points for a correct answer plus up to 500 for speed; nothing for a wrong one.
     static func points(correct: Bool, seconds: Double) -> Int {
         correct ? 500 + Int((500 * max(0, 1 - seconds / timeLimit)).rounded()) : 0

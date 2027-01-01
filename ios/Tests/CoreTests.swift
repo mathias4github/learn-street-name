@@ -223,6 +223,14 @@ final class CardTests: XCTestCase {
 }
 
 final class ChallengeTests: XCTestCase {
+    func testJoinCodes() {
+        XCTAssertEqual(Challenge.code(in: Challenge.joinLink("4821")), "4821")
+        XCTAssertEqual(Challenge.code(in: " 0042\n"), "0042")
+        XCTAssertNil(Challenge.code(in: "https://example.org/#join=12345"))
+        XCTAssertNil(Challenge.code(in: "hallo"))
+        XCTAssertNotNil(QRCodeView.image(Challenge.joinLink("4821")))
+    }
+
     func testPreparedFileName() {
         // Must match preparedFile() in the web app's js/osm.js.
         XCTAssertEqual(OSM.preparedFile("r3342139!r417461"), "6f941ad0a91fd73c.json")

@@ -1,31 +1,5 @@
 import SwiftUI
 
-/// Ranking list; the own row is highlighted and always shown.
-struct BoardView: View {
-    let players: [Challenge.Player]
-    var me: String?
-    var limit = 8
-
-    var body: some View {
-        var rows = Array(players.prefix(limit))
-        if let mine = players.first(where: { $0.id == me }), !rows.contains(mine) { rows.append(mine) }
-        return VStack(spacing: 4) {
-            ForEach(rows) { player in
-                HStack(spacing: 10) {
-                    Text("\(player.rank).").bold().frame(minWidth: 28, alignment: .leading)
-                    Text(player.nick).lineLimit(1)
-                    Spacer()
-                    Text("\(player.score)").monospacedDigit()
-                }
-                .fontWeight(player.id == me ? .semibold : .regular)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(player.id == me ? Color.brand.opacity(0.15) : Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: 10))
-            }
-        }
-    }
-}
 
 /// The question, floating above the map.
 private struct PromptCard: View {
@@ -48,7 +22,7 @@ private struct PromptCard: View {
 }
 
 private func prompt(_ room: Challenge.Room) -> PromptCard? {
-    guard let q = room.question else { return nil }
+    guard let q = room.question, room.phase == "ask" || room.phase == "reveal" else { return nil }
     if room.phase == "reveal" { return PromptCard(caption: "Richtig ist", title: q.name) }
     return q.kind == "find" ? PromptCard(caption: "Wo ist", title: q.name) : PromptCard(caption: "Wie heißt", title: "diese Straße?")
 }
@@ -109,10 +83,12 @@ struct HostView: View {
 
     private func lobby(_ room: Challenge.Room) -> some View {
         VStack(spacing: 18) {
-            Text("In der App „Challenge beitreten“ wählen und diesen Code eingeben:")
+            Text("QR-Code scannen – oder in der App „Challenge beitreten“ wählen und den Code eingeben:")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            QRCodeView(text: Challenge.joinLink(model.code))
+                .frame(width: 190, height: 190)
             Text(model.code)
-                .font(.system(size: 84, weight: .heavy, design: .rounded)).monospacedDigit()
+                .font(.system(size: 72, weight: .heavy, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Color.brand)
                 .accessibilityIdentifier("roomcode")
             Text(room.players.isEmpty ? "Noch niemand dabei" : "\(room.players.count) dabei: " + room.players.map(\.nick).sorted().joined(separator: ", "))
@@ -203,6 +179,7 @@ struct JoinView: View {
     @State private var failed = false
     @State private var busy = false
     @State private var model: PlayerModel?
+    @State private var scanning = false
 
     var body: some View {
         if let model {
@@ -214,6 +191,9 @@ struct JoinView: View {
                         .keyboardType(.numberPad)
                         .font(.title2.monospacedDigit())
                         .accessibilityIdentifier("code")
+                    if CodeScanner.isAvailable {
+                        Button { scanning = true } label: { Label("QR-Code scannen", systemImage: "qrcode.viewfinder") }
+                    }
                     TextField("Dein Name", text: $nick)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("nick")
@@ -226,6 +206,13 @@ struct JoinView: View {
             }
             .navigationTitle("Challenge beitreten")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $scanning) {
+                CodeScanner { text in
+                    scanning = false
+                    if let found = Challenge.code(in: text) { code = found }
+                }
+                .ignoresSafeArea()
+            }
         }
     }
 

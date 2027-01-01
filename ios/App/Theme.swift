@@ -6,6 +6,11 @@ extension Color {
     }
 
     static let brand = Color(hex: 0x1c4e80)
+    #if os(tvOS)
+    static let panel = Color.white.opacity(0.12)
+    #else
+    static let panel = Color(.secondarySystemBackground)
+    #endif
     // The learning map is drawn like a city map: light streets with a darker outline on a tinted ground.
     static let mapBackground = Color(hex: 0xe9ede6)
     static let mapBase = Color.white
@@ -59,7 +64,7 @@ struct BigButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 30)
             .padding(.vertical, 12)
             .padding(.horizontal, 10)
-            .background(prominent ? Color.brand : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+            .background(prominent ? Color.brand : Color.panel, in: RoundedRectangle(cornerRadius: 14))
             .foregroundStyle(prominent ? Color.white : Color.primary)
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
