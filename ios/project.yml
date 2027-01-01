@@ -1,0 +1,45 @@
+name: StrassenLernen
+options:
+  bundleIdPrefix: io.github.mathias4github
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  StrassenLernen:
+    type: application
+    platform: iOS
+    sources: [App, Core]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.mathias4github.strassenlernen
+        INFOPLIST_KEY_CFBundleDisplayName: Straßen lernen
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+  StrassenLernenTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: StrassenLernen
+  StrassenLernenUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: StrassenLernen
+schemes:
+  StrassenLernen:
+    build:
+      targets:
+        StrassenLernen: all
+    test:
+      targets:
+        - StrassenLernenTests
+        - StrassenLernenUITests

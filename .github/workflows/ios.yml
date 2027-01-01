@@ -1,0 +1,49 @@
+name: iOS
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Build and test in the simulator
+        run: |
+          cd ios
+          DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone 1[5-9]( Pro)?( Max)? \(' | head -1 | sed 's/ ($//')
+          echo "Simulator: $DEVICE"
+          set -o pipefail
+          xcodebuild test -project StrassenLernen.xcodeproj -scheme StrassenLernen \
+            -destination "platform=iOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee /tmp/xcodebuild.log | grep -E "error:|Test Case|Executed|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED" /tmp/xcodebuild.log
+      # Screenshots and a log summary go to the ci-results branch so they can be reviewed remotely.
+      - name: Publish screenshots and log summary
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/out && cd /tmp/out
+          cp /tmp/lsn-shots/*.png . 2>/dev/null || true
+          grep -E "error:|Test Case|Executed|\*\* TEST|Simulator:" /tmp/xcodebuild.log | tail -400 > summary.txt 2>/dev/null || true
+          tail -150 /tmp/xcodebuild.log > tail.txt 2>/dev/null || true
+          echo "$GITHUB_SHA" > commit.txt
+          git init -q && git checkout -q -b ci-results && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Results for $GITHUB_SHA"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}" ci-results
