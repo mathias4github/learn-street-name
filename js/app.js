@@ -102,10 +102,21 @@ function showHome() {
             <span>${names.length} Straßen · ${st.learned} gelernt</span>${progressBar(st)}</a></li>`;
         }).join('')}
       </ul>
+      <div id="prepared"></div>
       <a class="btn primary" href="#new">+ Neues Gebiet</a>
       ${live.enabled() ? '<a class="btn" href="#join">Challenge beitreten</a>' : ''}
     </main>
     <footer>Kartendaten ${ATTRIBUTION}</footer>`;
+  // Areas prepared in advance can be added with one tap.
+  osm.listPrepared().then((list) => {
+    const have = new Set(areas.map((a) => a.def));
+    const open = list.filter((a) => osm.isValidDef(a.def) && !have.has(a.def));
+    const box = $('#prepared');
+    if (!box || !open.length) return;
+    box.innerHTML = `<p class="hint">Vorbereitete Gebiete</p><ul class="list">${open.map((a) =>
+      `<li><a href="#area=${enc(a.def)}&n=${enc(a.name)}&l=${Number(a.level) || 2}"><strong>${esc(a.name)}</strong>
+        <span>${Number(a.streets) || 0} Straßen · hinzufügen</span></a></li>`).join('')}</ul>`;
+  });
 }
 
 const namesOf = (area) => (area ? area.streets.map((s) => s.name) : []);

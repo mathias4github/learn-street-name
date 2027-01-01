@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodePolyline, distToLines, distMeters, encodePolyline } from '../js/geo.js';
 import { buildQuery, isValidDef, parseNumbers, parseStreets, polygonDef } from '../js/osm.js';
+import * as osm from '../js/osm.js';
 import * as srs from '../js/srs.js';
 import { renderCards } from '../js/print.js';
 
@@ -181,4 +182,18 @@ test('challenge: points, ranking, questions and live updates', async () => {
   room = applyEvent(room, 'put', { path: '/players/x/score', data: 800 });
   assert.deepEqual(room, { q: { phase: 'ask', i: 0 }, players: { x: { nick: 'Ann', score: 800 } } });
   assert.equal(applyEvent(room, 'put', { path: '/', data: null }), null);
+});
+
+test('prepared area files: stable name, readable by the parsers', async () => {
+  assert.equal(await osm.preparedFile('r3342139!r417461'), '6f941ad0a91fd73c.json');
+  const { readFile } = await import('node:fs/promises');
+  const index = JSON.parse(await readFile(new URL('../data/index.json', import.meta.url), 'utf8'));
+  for (const entry of index) {
+    assert.ok(osm.isValidDef(entry.def));
+    assert.equal(entry.file, await osm.preparedFile(entry.def));
+    const json = JSON.parse(await readFile(new URL('../data/' + entry.file, import.meta.url), 'utf8'));
+    const streets = osm.parseStreets(json);
+    assert.equal(streets.filter((s) => !s.outer || s.cls <= entry.level).length, entry.streets);
+    assert.ok(Object.keys(osm.parseNumbers(json)).length > 0);
+  }
 });

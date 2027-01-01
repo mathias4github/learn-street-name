@@ -223,6 +223,11 @@ final class CardTests: XCTestCase {
 }
 
 final class ChallengeTests: XCTestCase {
+    func testPreparedFileName() {
+        // Must match preparedFile() in the web app's js/osm.js.
+        XCTAssertEqual(OSM.preparedFile("r3342139!r417461"), "6f941ad0a91fd73c.json")
+    }
+
     func testPointsAndRanking() {
         XCTAssertEqual(Challenge.points(correct: false, seconds: 0), 0)
         XCTAssertEqual(Challenge.points(correct: true, seconds: 0), 1000)

@@ -1,0 +1,60 @@
+name: Gebiet aufbereiten
+
+# Downloads the streets of an area once and stores them under data/, from where the apps load them.
+# Start it by hand under Actions; once a month all prepared areas are refreshed.
+on:
+  workflow_dispatch:
+    inputs:
+      area:
+        description: 'Gebiet: Ort zum Suchen (z. B. "Weißkirchen, Oberursel") oder Kennung (z. B. r3342139). Leer = alle vorhandenen aktualisieren'
+        required: false
+      around:
+        description: 'Umgebung, von der nur Hauptstraßen gelernt werden (optional, z. B. "Oberursel")'
+        required: false
+      name:
+        description: 'Anzeigename (optional)'
+        required: false
+      level:
+        description: 'Hauptstraßen der Umgebung: 1 = nur Bundesstraßen, 2 = dazu Landesstraßen, 3 = dazu Kreis- und Sammelstraßen'
+        default: '2'
+      without:
+        description: 'Straßen weglassen, mit ; getrennt (optional)'
+        required: false
+  schedule:
+    - cron: '17 3 1 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: area
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build area data
+        env:
+          AREA: ${{ inputs.area }}
+          AROUND: ${{ inputs.around }}
+          NAME: ${{ inputs.name }}
+          LEVEL: ${{ inputs.level }}
+          WITHOUT: ${{ inputs.without }}
+        run: |
+          if [ -n "$AREA" ]; then
+            node tools/build-area.mjs --area "$AREA" --around "$AROUND" --name "$NAME" --level "${LEVEL:-2}" --without "$WITHOUT"
+          else
+            node tools/build-area.mjs --refresh
+          fi
+      - name: Commit
+        run: |
+          git add data
+          if git diff --cached --quiet; then echo "Keine Änderung."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Update prepared area data"
+          git push

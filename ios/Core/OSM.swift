@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A search result from Nominatim. `def` is set if the place has a usable boundary.
@@ -160,7 +161,25 @@ enum OSM {
         return URLSession(configuration: config)
     }()
 
+    /// File name under data/ for an area prepared in advance (see tools/build-area.mjs).
+    static func preparedFile(_ def: String) -> String {
+        SHA256.hash(data: Data(def.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + ".json"
+    }
+
+    /// Areas prepared in advance are served next to the web app, so the map servers are not needed.
+    private static func fetchPrepared(def: String) async -> (streets: [Street], numbers: [String: [House]])? {
+        guard let url = URL(string: AreaLink.webBase + "data/" + preparedFile(def)) else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.cachePolicy = .reloadRevalidatingCacheData
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let result = try? parse(data), !result.streets.isEmpty else { return nil }
+        return result
+    }
+
     static func fetchArea(def: String) async throws -> (streets: [Street], numbers: [String: [House]]) {
+        if let prepared = await fetchPrepared(def: def) { return prepared }
         let query = buildQuery(def).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         var failures: [String] = []
         for server in overpassServers {
