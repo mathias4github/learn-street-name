@@ -66,6 +66,34 @@ final class ScreenshotTests: XCTestCase {
         saveShot("07-explore")
     }
 
+    func testCardsAndSetup() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["area"].firstMatch.waitForExistence(timeout: 30))
+        app.buttons["area"].firstMatch.tap()
+        app.buttons["Karteikarten drucken"].tap()
+        XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 10))
+        sleep(2)
+        saveShot("09-cards")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // Draw a boundary by hand.
+        app.buttons["Neues Gebiet anlegen"].tap()
+        let draw = app.buttons["draw"]
+        XCTAssertTrue(draw.waitForExistence(timeout: 10))
+        draw.tap()
+        let map = app.otherElements["setupmap"].firstMatch
+        for (dx, dy) in [(0.3, 0.3), (0.7, 0.35), (0.6, 0.75)] {
+            map.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
+            usleep(400_000)
+        }
+        sleep(2)
+        saveShot("10-setup-drawing")
+        let status = app.staticTexts["status"]
+        XCTAssertTrue(status.label.contains("3 Eckpunkte"), status.label)
+        XCTAssertTrue(app.buttons["load"].isEnabled)
+    }
+
     /// A whole round can be played to the end and is reflected in the progress.
     func testFullRound() {
         let app = launch()

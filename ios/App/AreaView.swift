@@ -39,7 +39,7 @@ struct AreaView: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(area.isCombined
-                         ? "\(core) Straßen im Kerngebiet · \(stats.total - core) Hauptstraßen in der Umgebung"
+                         ? "Kerngebiet: \(core) Straßen · Umgebung: \(stats.total - core) Hauptstraßen"
                          : "\(stats.total) Straßen")
                     Text("\(stats.learned) sicher gelernt · \(stats.boxes[0]) noch neu").foregroundStyle(.secondary)
                     ProgressBar(stats: stats)

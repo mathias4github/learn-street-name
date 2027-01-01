@@ -1,3 +1,4 @@
+import PDFKit
 import XCTest
 @testable import StrassenLernen
 
@@ -150,5 +151,73 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(again.progress(for: "r1")["Ahornweg"]?.box, 2)
         again.delete("r1")
         XCTAssertTrue(Store(directory: dir).areas.isEmpty)
+    }
+}
+
+final class CardTests: XCTestCase {
+    private func area() -> Area {
+        // Three parallel east-west streets, 110 m apart; street A has 24 houses, even ones to the north.
+        let streets = ["A", "B", "C"].enumerated().map { i, name -> Street in
+            let line = [Coord(50 + Double(i) * 0.001, 7), Coord(50 + Double(i) * 0.001, 7.002)]
+            return Street(name: name, lines: [line], bbox: Geo.bbox(of: [line]), cls: 4, outer: false)
+        }
+        let houses = (0..<24).map { i in
+            House(label: "\(i + 1)", coord: Coord(50 + (i % 2 == 1 ? 0.0001 : -0.0001), 7 + Double(i) * 0.00008))
+        }
+        return Area(def: "r1", name: "Test", streets: streets, numbers: ["A": houses], fetchedAt: Date())
+    }
+
+    func testLabelsAndBadges() {
+        let area = area()
+        let geometry = MapGeometry(streets: area.streets)
+        let plain = CardLayout.cards(geometry: geometry, numbers: area.numbers, withLabels: false, withNumbers: false)
+        XCTAssertEqual(plain.count, 3)
+        XCTAssertTrue(plain.allSatisfy { $0.labels.isEmpty && $0.badges.isEmpty })
+
+        let cards = CardLayout.cards(geometry: geometry, numbers: area.numbers, withLabels: true, withNumbers: true)
+        // A card names its neighbours but never the street it asks for.
+        XCTAssertTrue(cards[0].labels.contains { $0.text == "B" })
+        XCTAssertFalse(cards[0].labels.contains { $0.text == "A" })
+        // House numbers: only first and last of each side, on the side where the houses stand.
+        XCTAssertEqual(cards[0].badges.map(\.number).sorted(), [1, 2, 23, 24])
+        let evenY = cards[0].badges.filter { !$0.odd }.map(\.center.y)
+        let oddY = cards[0].badges.filter { $0.odd }.map(\.center.y)
+        XCTAssertLessThan(evenY.max()!, oddY.min()!) // even houses lie north, so above
+        XCTAssertTrue(cards[0].frame.hasKey)
+        XCTAssertTrue(cards[1].badges.isEmpty)
+        XCTAssertFalse(cards[1].frame.hasKey)
+    }
+
+    func testBranchingStreetShowsNumbersAtEveryEnd() {
+        let p = { (x: CGFloat, y: CGFloat) in CGPoint(x: x, y: y) }
+        let runs = CardLayout.chain([[p(0, 0), p(100, 0)], [p(100, 0), p(200, 0)], [p(100, 0), p(100, 150)]])
+        XCTAssertEqual(CardLayout.streetEnds(runs).count, 3)
+        let frame = CardLayout.Frame(center: p(100, 60), halfW: 220, halfH: 155)
+        let houses: [(label: String, point: CGPoint)] = [
+            ("1", p(5, 12)), ("3", p(60, 12)), ("5", p(195, 12)), ("7", p(112, 145)),
+            ("2", p(5, -12)), ("4", p(195, -12)),
+        ]
+        let numbers = CardLayout.badges(houses: houses, runs: runs, frame: frame).badges.map(\.number).sorted()
+        XCTAssertEqual(numbers, [1, 2, 4, 5, 7])
+    }
+
+    @MainActor
+    func testPDF() throws {
+        let area = DemoData.area()
+        let duplex = CardRenderer.pdf(area: area, layout: .duplex, withLabels: true, withNumbers: true)
+        let fold = CardRenderer.pdf(area: area, layout: .fold, withLabels: true, withNumbers: true)
+        let count = area.activeStreets.count
+        let document = try XCTUnwrap(PDFDocument(data: duplex))
+        XCTAssertEqual(document.pageCount, Int(ceil(Double(count) / 8)) * 2)
+        XCTAssertEqual(PDFDocument(data: fold)?.pageCount, Int(ceil(Double(count) / 4)))
+        XCTAssertTrue(document.string?.contains("Hauptstraße") ?? false)
+
+        // Keep a picture of the first two pages for review.
+        let dir = URL(fileURLWithPath: "/tmp/lsn-shots")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for index in 0..<2 {
+            let image = document.page(at: index)?.thumbnail(of: CGSize(width: 1240, height: 1754), for: .mediaBox)
+            try? image?.pngData()?.write(to: dir.appendingPathComponent("pdf-page\(index + 1).png"))
+        }
     }
 }

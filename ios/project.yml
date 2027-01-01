@@ -1,5 +1,6 @@
 name: StrassenLernen
 options:
+  developmentLanguage: de
   bundleIdPrefix: io.github.mathias4github
   deploymentTarget:
     iOS: "17.0"

@@ -42,10 +42,10 @@ struct RootView: View {
                     if let area = store.area(def) { QuizView(area: area, mode: mode, store: store) }
                 case .explore(let def):
                     if let area = store.area(def) { ExploreView(area: area) }
-                case .cards:
-                    Text("Karteikarten folgen in Kürze.").foregroundStyle(.secondary)
+                case .cards(let def):
+                    if let area = store.area(def) { CardsView(area: area) }
                 case .setup:
-                    Text("Gebiet anlegen folgt in Kürze.").foregroundStyle(.secondary)
+                    SetupView(path: $path)
                 }
             }
         }
