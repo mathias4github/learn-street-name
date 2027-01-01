@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class Store: ObservableObject {
     @Published private(set) var areas: [Area] = []
-    @Published private(set) var progress: [String: Progress] = [:]
+    @Published private(set) var progress: [String: LearnState] = [:]
     @Published var typing: Bool {
         didSet { UserDefaults.standard.set(typing, forKey: "typing") }
     }
@@ -38,14 +38,14 @@ final class Store: ObservableObject {
         areas = loaded.sorted { $0.fetchedAt < $1.fetchedAt }
         for area in areas {
             if let data = try? Data(contentsOf: file(area.def, "progress")),
-               let state = try? decoder.decode(Progress.self, from: data) {
+               let state = try? decoder.decode(LearnState.self, from: data) {
                 progress[area.def] = state
             }
         }
     }
 
     func area(_ def: String) -> Area? { areas.first { $0.def == def } }
-    func progress(for def: String) -> Progress { progress[def] ?? [:] }
+    func progress(for def: String) -> LearnState { progress[def] ?? [:] }
 
     func save(_ area: Area) {
         if let index = areas.firstIndex(where: { $0.def == area.def }) {
@@ -58,7 +58,7 @@ final class Store: ObservableObject {
         }
     }
 
-    func setProgress(_ state: Progress, for def: String) {
+    func setProgress(_ state: LearnState, for def: String) {
         progress[def] = state
         if let data = try? JSONEncoder().encode(state) {
             try? data.write(to: file(def, "progress"), options: .atomic)

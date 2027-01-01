@@ -99,7 +99,7 @@ final class CoreTests: XCTestCase {
     func testSessions() {
         let names = (0..<30).map { "S\($0)" }
         let t0 = Date(timeIntervalSince1970: 0)
-        var state: Progress = [:]
+        var state: LearnState = [:]
         for i in 0..<12 { state = SRS.answer(state, name: "S\(i)", correct: false, now: t0) } // 12 due
         for i in 12..<15 { state = SRS.answer(state, name: "S\(i)", correct: true, now: t0) } // 3 not due yet
         let session = SRS.buildSession(names: names, state: state, now: t0.addingTimeInterval(1))

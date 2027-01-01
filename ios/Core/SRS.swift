@@ -8,7 +8,7 @@ struct Card: Codable, Equatable {
     var wrong = 0
 }
 
-typealias Progress = [String: Card]
+typealias LearnState = [String: Card]
 
 struct SRSStats: Equatable {
     var boxes: [Int]
@@ -24,7 +24,7 @@ enum SRS {
     static let sessionSize = 10
     static let newPerSession = 5
 
-    static func answer(_ state: Progress, name: String, correct: Bool, now: Date = Date()) -> Progress {
+    static func answer(_ state: LearnState, name: String, correct: Bool, now: Date = Date()) -> LearnState {
         var state = state
         var card = state[name] ?? Card()
         if correct {
@@ -42,7 +42,7 @@ enum SRS {
     /// Streets for one round: due repetitions first (weakest first), then a few new streets,
     /// then – so that learning is always possible – whatever is weakest overall.
     static func buildSession<G: RandomNumberGenerator>(
-        names: [String], state: Progress, now: Date = Date(), using rng: inout G
+        names: [String], state: LearnState, now: Date = Date(), using rng: inout G
     ) -> [String] {
         let shuffled = names.shuffled(using: &rng)
         func card(_ name: String) -> Card { state[name] ?? Card() }
@@ -61,12 +61,12 @@ enum SRS {
         return picked.shuffled(using: &rng)
     }
 
-    static func buildSession(names: [String], state: Progress, now: Date = Date()) -> [String] {
+    static func buildSession(names: [String], state: LearnState, now: Date = Date()) -> [String] {
         var rng = SystemRandomNumberGenerator()
         return buildSession(names: names, state: state, now: now, using: &rng)
     }
 
-    static func stats(names: [String], state: Progress) -> SRSStats {
+    static func stats(names: [String], state: LearnState) -> SRSStats {
         var boxes = Array(repeating: 0, count: maxBox + 1)
         for name in names { boxes[(state[name] ?? Card()).box] += 1 }
         return SRSStats(boxes: boxes, total: names.count)
