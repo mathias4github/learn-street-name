@@ -166,6 +166,13 @@ test('challenge: points, ranking, questions and live updates', async () => {
   const ranks = ranking({ a: { nick: 'Ann', score: 700 }, b: { nick: 'Bo', score: 900 }, c: { nick: 'Cy', score: 700 } });
   assert.deepEqual(ranks.map((p) => [p.nick, p.rank]), [['Bo', 1], ['Ann', 2], ['Cy', 2]]);
 
+  const { clock } = await import('../js/challenge.js');
+  assert.equal(clock(83400), '1:23,4');
+  const race = ranking({
+    a: { nick: 'Ann', done: 10, ms: 90000 }, b: { nick: 'Bo', done: 7 }, c: { nick: 'Cy', done: 10, ms: 61000 }, d: { nick: 'Di', done: 9 },
+  }, true, 10);
+  assert.deepEqual(race.map((p) => [p.nick, p.rank, p.text]), [['Cy', 1, '1:01,0'], ['Ann', 2, '1:30,0'], ['Di', 3, '9/10'], ['Bo', 4, '7/10']]);
+
   const streets = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => ({ name, center: [50 + i * 0.001, 7] }));
   const qs = buildQuestions(streets, streets, 4);
   assert.equal(qs.length, 4);

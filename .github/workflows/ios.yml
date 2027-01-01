@@ -40,8 +40,7 @@ jobs:
         run: |
           cd ios
           pgrep -f mockdb.cjs >/dev/null || node ../tools/mockdb.cjs &
-          DEVICE=$(xcrun simctl list devices available | grep -oE 'Apple TV[^(]*\(' | head -1 | sed 's/ ($//')
-          echo "Simulator: $DEVICE"
+          DEVICE="Apple TV"
           set -o pipefail
           xcodebuild test -project StrassenLernen.xcodeproj -scheme StrassenLernenTV \
             -destination "platform=tvOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO \
