@@ -343,16 +343,19 @@ struct PlayerView: View {
     }
 
     private var highlights: [String: MapStyle] {
-        guard let room = model.room, let q = room.question, !model.closed else { return [:] }
+        guard let room = model.room, !model.closed else { return [:] }
         var styles: [String: MapStyle] = [:]
-        switch room.phase {
-        case "race":
+        if room.phase == "race" {
             if let feedback = model.raceFeedback {
                 if let picked = feedback.picked { styles[picked] = MapStyle(color: .wrong, width: 7) }
                 styles[feedback.name] = MapStyle(color: .right, width: 7)
             } else if let current = model.raceQueue.first, current.kind == "name", model.raceTime == nil {
                 styles[current.name] = MapStyle(color: .ask, width: 7)
             }
+            return styles
+        }
+        guard let q = room.question else { return [:] }
+        switch room.phase {
         case "ask":
             if q.kind == "name" { styles[q.name] = MapStyle(color: .ask, width: 7) }
             if let picked = model.given?.picked { styles[picked] = MapStyle(color: .ask, width: 7) }

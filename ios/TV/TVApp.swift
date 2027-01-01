@@ -128,13 +128,14 @@ struct TVHostView: View {
                 Text(room.players.isEmpty ? "Noch niemand dabei" : "\(room.players.count) dabei: " + room.players.map(\.nick).sorted().joined(separator: ", "))
                     .font(.title2)
                     .accessibilityIdentifier("players")
+                // Never disabled: a disabled button cannot take the remote's focus once players arrive.
                 HStack(spacing: 30) {
-                    Button("Frage für Frage starten") { model.begin() }
+                    Button("Frage für Frage starten") { if !room.players.isEmpty { model.begin() } }
                         .accessibilityIdentifier("action")
-                    Button("Wettrennen starten") { model.begin(race: true) }
+                    Button("Wettrennen starten") { if !room.players.isEmpty { model.begin(race: true) } }
                         .accessibilityIdentifier("race")
                 }
-                .disabled(room.players.isEmpty)
+                .opacity(room.players.isEmpty ? 0.4 : 1)
                 Text("\(model.area.name) · \(model.area.pool.count) Straßen · \(Int(Challenge.timeLimit)) Sekunden pro Frage")
                     .font(.callout).foregroundStyle(.secondary)
             }

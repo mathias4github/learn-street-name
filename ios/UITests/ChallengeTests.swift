@@ -76,8 +76,10 @@ final class ChallengeUITests: XCTestCase {
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         code.tap()
         code.typeText("4242")
-        app.textFields["nick"].tap()
-        app.textFields["nick"].typeText("Tester")
+        if (app.textFields["nick"].value as? String ?? "") != "Tester" {
+            app.textFields["nick"].tap()
+            app.textFields["nick"].typeText("Tester")
+        }
         app.buttons["joinbutton"].tap()
         XCTAssertTrue(app.staticTexts["waiting"].waitForExistence(timeout: 15))
 
@@ -125,14 +127,17 @@ final class ChallengeUITests: XCTestCase {
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         code.tap()
         code.typeText("5151")
-        app.textFields["nick"].tap()
-        app.textFields["nick"].typeText("Tester")
+        if (app.textFields["nick"].value as? String ?? "") != "Tester" {
+            app.textFields["nick"].tap()
+            app.textFields["nick"].typeText("Tester")
+        }
         app.buttons["joinbutton"].tap()
         XCTAssertTrue(app.staticTexts["waiting"].waitForExistence(timeout: 15))
 
         rest("PATCH", room, #"{"q":{"phase":"race","total":2,"list":[{"kind":"name","name":"Gartenstraße","options":["Ahornweg","Gartenstraße","Fliederweg","Jahnstraße"]},{"kind":"name","name":"Kirchgasse","options":["Kirchgasse","Lindenstraße","Im Winkel","Dorfplatz"]}]}}"#)
         // A wrong answer first: the street has to come back later.
         XCTAssertTrue(app.buttons["Ahornweg"].waitForExistence(timeout: 10))
+        sleep(1)
         saveShot("19-race-question")
         app.buttons["Ahornweg"].tap()
         XCTAssertTrue(app.buttons["Kirchgasse"].waitForExistence(timeout: 10))
