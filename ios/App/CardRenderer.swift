@@ -4,7 +4,7 @@ enum CardSheetLayout: String, CaseIterable, Identifiable {
     case duplex, fold
     var id: String { rawValue }
     var title: String {
-        self == .duplex ? "Beidseitig drucken (an der langen Kante wenden)" : "Einseitig drucken, in der Mitte falten"
+        self == .duplex ? "Beidseitig" : "Einseitig, falten"
     }
 }
 

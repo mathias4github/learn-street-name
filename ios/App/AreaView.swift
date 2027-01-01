@@ -45,7 +45,7 @@ struct AreaView: View {
                     }
                     ProgressBar(stats: stats)
                     if area.isCombined {
-                        Text("Kerngebiet: \(core) Straßen · Umgebung: \(stats.total - core) Hauptstraßen")
+                        Text("Kerngebiet: \(core) Straßen · Umgebung: \(stats.total - core) \(stats.total - core == 1 ? "Hauptstraße" : "Hauptstraßen")")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }

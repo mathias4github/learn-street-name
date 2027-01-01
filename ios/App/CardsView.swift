@@ -15,11 +15,13 @@ struct CardsView: View {
                 Picker("Layout", selection: $layout) {
                     ForEach(CardSheetLayout.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("Namen der umliegenden Straßen eintragen", isOn: $withLabels)
-                Toggle("Hausnummern der gesuchten Straße eintragen", isOn: $withNumbers)
+                .pickerStyle(.segmented)
+                Toggle("Umliegende Straßennamen", isOn: $withLabels)
+                Toggle("Hausnummern", isOn: $withNumbers)
                     .disabled(area.numbers.isEmpty)
             }
-            .frame(height: 190)
+            .scrollDisabled(true)
+            .frame(height: 215)
             if let file {
                 PDFPreview(url: file).accessibilityIdentifier("pdf")
             } else {
