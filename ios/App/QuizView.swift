@@ -17,17 +17,22 @@ struct QuizView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ProgressView(value: Double(model.asked), total: Double(max(model.total, 1)))
+                .tint(.brand)
             StreetMap(geometry: geometry, camera: camera, highlights: highlights) { street in
                 if case .asking(let question) = model.phase, question.kind == .find, let street {
                     model.answer(street.name)
                 }
             }
-            Divider()
+            .overlay(alignment: .top) { prompt }
             panel
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
                 .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
         }
-        .navigationTitle(title)
+        .navigationTitle(model.phase == .finished ? "Runde geschafft" : "Lernrunde")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -38,12 +43,25 @@ struct QuizView: View {
         .onChange(of: model.phase) { _, phase in frame(phase) }
     }
 
-    private var title: String {
+    /// The question, floating above the map.
+    @ViewBuilder private var prompt: some View {
         switch model.phase {
         case .asking(let q), .answered(let q, _, _):
-            return q.kind == .find ? "Wo ist: \(q.name)?" : "Wie heißt diese Straße?"
+            VStack(spacing: 2) {
+                Text(q.kind == .find ? "Wo ist" : "Wie heißt").font(.caption).foregroundStyle(.secondary)
+                Text(q.kind == .find ? q.name : "diese Straße?").font(.title3.weight(.bold))
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+            .padding(.top, 12)
+            .padding(.horizontal, 16)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("prompt")
         case .finished:
-            return "Runde geschafft"
+            EmptyView()
         }
     }
 
@@ -85,9 +103,9 @@ struct QuizView: View {
     @ViewBuilder private var panel: some View {
         switch model.phase {
         case .asking(let q) where q.kind == .find:
-            Text("Tippe die Straße in der Karte an.")
+            Label("Tippe die Straße in der Karte an.", systemImage: "hand.tap")
                 .font(.subheadline).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44)
         case .asking(let q):
             if store.typing {
                 HStack {
@@ -97,40 +115,49 @@ struct QuizView: View {
                         .focused($typing)
                         .onSubmit { model.answer(typed) }
                         .accessibilityIdentifier("guess")
-                    Button("OK") { model.answer(typed) }.buttonStyle(.borderedProminent)
+                    Button("OK") { model.answer(typed) }.buttonStyle(.borderedProminent).controlSize(.large)
                 }
             } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                     ForEach(q.options, id: \.self) { option in
-                        Button { model.answer(option) } label: {
-                            Text(option).frame(maxWidth: .infinity, minHeight: 32)
-                        }
-                        .buttonStyle(.bordered)
+                        Button(option) { model.answer(option) }
+                        .buttonStyle(BigButtonStyle())
                         .accessibilityIdentifier("option")
                     }
                 }
             }
         case .answered(let q, let correct, let picked):
-            VStack(alignment: .leading, spacing: 10) {
-                feedback(q, correct: correct, picked: picked)
-                    .foregroundStyle(correct ? Color.right : Color.wrong)
-                    .accessibilityIdentifier("feedback")
-                HStack {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: correct ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    feedback(q, correct: correct, picked: picked).accessibilityIdentifier("feedback")
+                }
+                .font(.body.weight(.medium))
+                .foregroundStyle(correct ? Color.right : Color.wrong)
+                HStack(spacing: 10) {
                     if let street = model.street(q.name) {
-                        Link("Street View", destination: StreetView.url(street.midpoint))
-                            .buttonStyle(.bordered)
+                        Link(destination: StreetView.url(street.midpoint)) {
+                            Label("Street View", systemImage: "binoculars")
+                        }
+                        .buttonStyle(BigButtonStyle())
+                        .frame(maxWidth: 170)
                     }
-                    Button { model.next() } label: { Text("Weiter").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
+                    Button("Weiter") { model.next() }
+                        .buttonStyle(BigButtonStyle(prominent: true))
                         .accessibilityIdentifier("next")
                 }
             }
         case .finished:
-            VStack(alignment: .leading, spacing: 10) {
-                Text("\(model.rightFirst) von \(model.total) auf Anhieb richtig · \(model.stats.learned) von \(model.stats.total) Straßen gelernt")
-                    .accessibilityIdentifier("summary")
-                Button { dismiss() } label: { Text("Fertig").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
+            VStack(spacing: 12) {
+                VStack(spacing: 4) {
+                    Text("\(model.rightFirst) von \(model.total)").font(.largeTitle.weight(.bold)).monospacedDigit()
+                    Text("auf Anhieb richtig · \(model.stats.learned) von \(model.stats.total) Straßen gelernt")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("summary")
+                ProgressBar(stats: model.stats)
+                Button("Fertig") { dismiss() }.buttonStyle(BigButtonStyle(prominent: true))
             }
         }
     }
@@ -167,16 +194,17 @@ struct ExploreView: View {
             StreetMap(geometry: geometry, camera: camera,
                       highlights: selected.map { [$0.name: MapStyle(color: .brand, width: 7)] } ?? [:],
                       baseColors: colors) { street in selected = street }
-            Divider()
             Group {
                 if let selected {
                     HStack {
-                        Text(selected.name).font(.headline).accessibilityIdentifier("selected")
+                        Text(selected.name).font(.title3.weight(.bold)).accessibilityIdentifier("selected")
                         Spacer()
-                        Link("Street View", destination: StreetView.url(selected.midpoint)).buttonStyle(.bordered)
+                        Link(destination: StreetView.url(selected.midpoint)) { Label("Street View", systemImage: "binoculars") }
+                            .buttonStyle(.bordered)
                     }
                 } else {
                     HStack(spacing: 12) {
+                        Image(systemName: "hand.tap")
                         legend("neu", 0)
                         legend("unsicher", 1)
                         legend("in Arbeit", 2)
@@ -185,10 +213,12 @@ struct ExploreView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .padding(12)
-            .frame(maxWidth: 640, minHeight: 56)
+            .padding(14)
+            .frame(maxWidth: 640, minHeight: 60)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
         }
-        .navigationTitle("Tippe eine Straße an")
+        .navigationTitle("Karte erkunden")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { camera.fit(geometry.bounds) }
     }

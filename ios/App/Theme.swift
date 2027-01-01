@@ -6,9 +6,12 @@ extension Color {
     }
 
     static let brand = Color(hex: 0x1c4e80)
-    static let mapBackground = Color(hex: 0xfbfbf9)
-    static let mapBase = Color(hex: 0x8a94a3)
-    static let mapMain = Color(hex: 0x5a6472)
+    // The learning map is drawn like a city map: light streets with a darker outline on a tinted ground.
+    static let mapBackground = Color(hex: 0xe9ede6)
+    static let mapBase = Color.white
+    static let mapCasing = Color(hex: 0xb9c0c7)
+    static let mapMain = Color(hex: 0xfce8a6)
+    static let mapMainCasing = Color(hex: 0xc9a741)
     static let ask = Color(hex: 0xe8590c)
     static let right = Color(hex: 0x2b8a3e)
     static let wrong = Color(hex: 0xe03131)
@@ -42,5 +45,22 @@ enum StreetView {
     /// Opens Google Street View at the given place (Maps app or browser).
     static func url(_ c: Coord) -> URL {
         URL(string: "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=\(c.lat),\(c.lon)")!
+    }
+}
+
+/// A large, full-width button used for answers and primary actions.
+struct BigButtonStyle: ButtonStyle {
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 10)
+            .background(prominent ? Color.brand : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }

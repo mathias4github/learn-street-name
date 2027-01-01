@@ -11,28 +11,31 @@ struct HomeView: View {
     var body: some View {
         List {
             if store.areas.isEmpty {
-                Text("Lege ein Gebiet an, z. B. deinen Ortsteil, oder öffne einen Link, den du bekommen hast.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView("Noch kein Gebiet", systemImage: "map",
+                                       description: Text("Lege ein Gebiet an, z. B. deinen Ortsteil, oder öffne einen Link, den du bekommen hast."))
             }
             ForEach(store.areas) { area in
                 let names = area.activeStreets.map(\.name)
                 let stats = SRS.stats(names: names, state: store.progress(for: area.def))
                 NavigationLink(value: Route.area(area.def)) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(area.name).font(.headline)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(area.name).font(.title3.weight(.semibold))
                         Text("\(stats.total) Straßen · \(stats.learned) gelernt")
                             .font(.subheadline).foregroundStyle(.secondary)
                         ProgressBar(stats: stats)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 6)
                 }
                 .accessibilityIdentifier("area")
             }
             Section {
-                NavigationLink("Neues Gebiet anlegen", value: Route.setup)
-                Button("Link einfügen") {
+                NavigationLink(value: Route.setup) { Label("Neues Gebiet anlegen", systemImage: "plus.circle.fill") }
+                    .accessibilityIdentifier("new")
+                Button {
                     linkText = UIPasteboard.general.string.flatMap { AreaLink($0) == nil ? nil : $0 } ?? ""
                     showLinkField = true
+                } label: {
+                    Label("Link einfügen", systemImage: "link")
                 }
             } footer: {
                 if let importError { Text(importError).foregroundStyle(Color.wrong) }

@@ -78,7 +78,7 @@ final class ScreenshotTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         // Draw a boundary by hand.
-        app.buttons["Neues Gebiet anlegen"].tap()
+        app.buttons["new"].firstMatch.tap()
         let draw = app.buttons["draw"]
         XCTAssertTrue(draw.waitForExistence(timeout: 10))
         draw.tap()

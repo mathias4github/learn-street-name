@@ -37,22 +37,29 @@ struct AreaView: View {
         let core = area.coreStreets.count
         return List {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(area.isCombined
-                         ? "Kerngebiet: \(core) Straßen · Umgebung: \(stats.total - core) Hauptstraßen"
-                         : "\(stats.total) Straßen")
-                    Text("\(stats.learned) sicher gelernt · \(stats.boxes[0]) noch neu").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top) {
+                        figure(stats.total, "Straßen")
+                        figure(stats.learned, "gelernt")
+                        figure(stats.boxes[0], "noch neu")
+                    }
                     ProgressBar(stats: stats)
+                    if area.isCombined {
+                        Text("Kerngebiet: \(core) Straßen · Umgebung: \(stats.total - core) Hauptstraßen")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
-                .font(.subheadline)
+                .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("stats")
             }
             Section("Lernen") {
-                NavigationLink("Lernen (gemischt)", value: Route.quiz(def, .mix))
-                NavigationLink("Straße auf der Karte finden", value: Route.quiz(def, .find))
-                NavigationLink("Markierte Straße benennen", value: Route.quiz(def, .name))
-                NavigationLink("Karte erkunden", value: Route.explore(def))
+                NavigationLink(value: Route.quiz(def, .mix)) {
+                    Label("Lernen (gemischt)", systemImage: "graduationcap.fill").font(.body.weight(.semibold))
+                }
+                NavigationLink(value: Route.quiz(def, .find)) { Label("Straße auf der Karte finden", systemImage: "mappin.and.ellipse") }
+                NavigationLink(value: Route.quiz(def, .name)) { Label("Markierte Straße benennen", systemImage: "character.cursor.ibeam") }
+                NavigationLink(value: Route.explore(def)) { Label("Karte erkunden", systemImage: "map") }
                 Toggle("Namen eintippen statt auswählen", isOn: $store.typing)
             }
             if area.isCombined {
@@ -74,9 +81,10 @@ struct AreaView: View {
                 if let url = AreaLink(def: area.def, name: area.name, level: area.level).webURL {
                     ShareLink("Link zum Teilen", item: url, message: Text("Straßennamen lernen: \(area.name)"))
                 }
-                NavigationLink("Karteikarten drucken", value: Route.cards(def))
-                Button(loading ? "Lädt …" : "Straßen neu laden") { reload(area) }.disabled(loading)
-                Button("Gebiet löschen", role: .destructive) { confirmDelete = true }
+                NavigationLink(value: Route.cards(def)) { Label("Karteikarten drucken", systemImage: "printer") }
+                Button { reload(area) } label: { Label(loading ? "Lädt …" : "Straßen neu laden", systemImage: "arrow.clockwise") }
+                    .disabled(loading)
+                Button(role: .destructive) { confirmDelete = true } label: { Label("Gebiet löschen", systemImage: "trash") }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if let status { Text(status).foregroundStyle(Color.wrong) }
@@ -92,6 +100,14 @@ struct AreaView: View {
                 dismiss()
             }
         }
+    }
+
+    private func figure(_ value: Int, _ caption: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(value)").font(.title.weight(.bold)).monospacedDigit()
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Level and scope are plain settings on the stored area: no new download, progress stays.

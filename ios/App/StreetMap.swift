@@ -89,24 +89,38 @@ struct StreetMap: View {
                 func screen(_ p: CGPoint) -> CGPoint {
                     CGPoint(x: (p.x - center.x) * scale + size.width / 2, y: (p.y - center.y) * scale + size.height / 2)
                 }
-                // Highlighted streets are drawn last so they stay on top.
-                for pass in 0..<2 {
-                    for item in geometry.items {
-                        let highlight = highlights[item.street.name]
-                        if (highlight != nil) != (pass == 1) { continue }
-                        let main = item.street.isMainRoad
-                        let style = highlight ?? MapStyle(
-                            color: baseColors[item.street.name] ?? (main ? .mapMain : .mapBase),
-                            width: main ? 5.5 : 3.5)
-                        var path = Path()
-                        for line in item.lines {
-                            guard let first = line.first else { continue }
-                            path.move(to: screen(first))
-                            for p in line.dropFirst() { path.addLine(to: screen(p)) }
-                        }
-                        context.stroke(path, with: .color(style.color),
-                                       style: StrokeStyle(lineWidth: style.width, lineCap: .round, lineJoin: .round))
+                let visible = CGRect(x: center.x - size.width / 2 / scale, y: center.y - size.height / 2 / scale,
+                                     width: size.width / scale, height: size.height / scale).insetBy(dx: -20, dy: -20)
+                func path(_ item: MapGeometry.Item) -> Path {
+                    var path = Path()
+                    for line in item.lines {
+                        guard let first = line.first else { continue }
+                        path.move(to: screen(first))
+                        for p in line.dropFirst() { path.addLine(to: screen(p)) }
                     }
+                    return path
+                }
+                func stroke(_ path: Path, _ color: Color, _ width: CGFloat) {
+                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                }
+                // Streets grow a little when zoomed in, like on a printed city map.
+                let zoom = min(max(scale / 0.6, 0.75), 2.2)
+                let items = geometry.items.filter { $0.rect.intersects(visible) }
+                let paths = items.map(path)
+
+                // 1. outlines, 2. fills (minor roads first), 3. highlighted streets on top.
+                for (item, path) in zip(items, paths) where highlights[item.street.name] == nil {
+                    stroke(path, item.street.isMainRoad ? .mapMainCasing : .mapCasing, (item.street.isMainRoad ? 7 : 4.5) * zoom + 2)
+                }
+                for main in [false, true] {
+                    for (item, path) in zip(items, paths) where highlights[item.street.name] == nil && item.street.isMainRoad == main {
+                        stroke(path, baseColors[item.street.name] ?? (main ? .mapMain : .mapBase), (main ? 7 : 4.5) * zoom)
+                    }
+                }
+                for (item, path) in zip(items, paths) {
+                    guard let style = highlights[item.street.name] else { continue }
+                    stroke(path, .white, style.width * zoom + 4)
+                    stroke(path, style.color, style.width * zoom)
                 }
             }
             .background(Color.mapBackground)
