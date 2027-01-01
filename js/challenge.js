@@ -5,6 +5,7 @@ import * as osm from './osm.js';
 import * as store from './store.js';
 import * as srs from './srs.js';
 import { distMeters } from './geo.js';
+import { qrcode } from '../vendor/qrcode/qrcode.mjs';
 
 export const TIME_LIMIT = 20; // seconds per question
 export const QUESTIONS = 10;
@@ -15,13 +16,27 @@ export function points(correct, ms) {
   return 500 + Math.round(500 * Math.max(0, 1 - ms / (TIME_LIMIT * 1000)));
 }
 
-/** Players sorted by score, best first; equal scores share a rank. */
-export function ranking(players) {
-  const list = Object.entries(players || {})
-    .map(([id, p]) => ({ id, nick: p.nick, score: p.score || 0, last: p.last }))
-    .sort((a, b) => b.score - a.score || a.nick.localeCompare(b.nick, 'de'));
+/** Race times as m:ss,t */
+export function clock(ms) {
+  const tenths = Math.round(ms / 100);
+  return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')},${tenths % 10}`;
+}
+
+/**
+ * Players in ranking order; equal results share a rank. In a race, those who have finished come
+ * first, fastest first, then the others by the number of streets they have got right.
+ */
+export function ranking(players, race = false, total = 0) {
+  const list = Object.entries(players || {}).map(([id, p]) => ({
+    id, nick: String(p.nick ?? ''), score: p.score || 0, last: p.last, done: p.done || 0, ms: p.ms || 0,
+  }));
+  const key = race
+    ? (p) => (p.ms ? 1e12 - p.ms : p.done)
+    : (p) => p.score;
+  list.sort((a, b) => key(b) - key(a) || a.nick.localeCompare(b.nick, 'de'));
   list.forEach((p, i) => {
-    p.rank = i > 0 && list[i - 1].score === p.score ? list[i - 1].rank : i + 1;
+    p.rank = i > 0 && key(list[i - 1]) === key(p) ? list[i - 1].rank : i + 1;
+    p.text = race ? (p.ms ? clock(p.ms) : `${p.done}/${total}`) : String(p.score);
   });
   return list;
 }
@@ -44,12 +59,20 @@ const roomPath = (code) => `rooms/${code}`;
 const newCode = () => String(1000 + Math.floor(Math.random() * 9000));
 const joinLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
 
+/** The join link as a QR code: phones open it with their camera. */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+
 function board(list, me, limit = 8) {
   const rows = list.slice(0, limit);
   const mine = list.find((p) => p.id === me);
   if (mine && !rows.includes(mine)) rows.push(mine);
   return `<ol class="board">${rows.map((p) => `<li class="${p.id === me ? 'me' : ''}">
-    <b>${p.rank}.</b><span>${p.esc}</span><i>${p.score}</i></li>`).join('')}</ol>`;
+    <b>${p.rank}.</b><span>${p.esc}</span><i>${p.text}</i></li>`).join('')}</ol>`;
 }
 
 // ---------- host ------------------------------------------------------------------------------
@@ -67,6 +90,7 @@ export function showHost(area, ui) {
   let map = null;
   let shown = ''; // which step is currently drawn
   let ended = false;
+  let raceMode = false;
 
   document.body.className = 'fullscreen';
   view.innerHTML = `
@@ -76,19 +100,29 @@ export function showHost(area, ui) {
     <div id="panel" class="panel" hidden></div>`;
 
   const setQuestion = (i, phase) => live.patch(path, { q: { ...questions[i], i, phase, total: questions.length } });
-  const players = () => ranking(room && room.players).map((p) => ({ ...p, esc: esc(p.nick) }));
+  const isRace = () => !!(room && room.q && room.q.list);
+  const players = () => ranking(room && room.players, isRace(), questions.length).map((p) => ({ ...p, esc: esc(p.nick) }));
   const answered = (i) => players().filter((p) => p.last && p.last.i === i);
 
   function drawLobby() {
     const list = players();
     $('#lobby').innerHTML = `
-      <p class="hint">Auf dem eigenen Gerät die App öffnen, „Challenge beitreten“ wählen und diesen Code eingeben:</p>
+      <p class="hint">Mit der Handykamera scannen – oder in der App „Challenge beitreten“ wählen und den Code eingeben:</p>
+      <div class="qr">${qrSvg(joinLink(code))}</div>
       <p class="roomcode">${code}</p>
-      <p class="hint">oder direkt: <a href="${joinLink(code)}">${esc(joinLink(code))}</a></p>
       <p><strong>${list.length}</strong> dabei${list.length ? ': ' + list.map((p) => p.esc).join(', ') : ''}</p>
+      <label>Spielart <select id="mode">
+        <option value="quiz">Frage für Frage – Punkte für richtig und schnell</option>
+        <option value="race" ${raceMode ? 'selected' : ''}>Wettrennen – wer zuerst alle richtig hat</option>
+      </select></label>
       <button id="start" class="btn primary" ${list.length ? '' : 'disabled'}>Starten (${questions.length} Fragen)</button>
       <p class="hint">${esc(area.name)} · ${pool.length} Straßen · ${TIME_LIMIT} Sekunden pro Frage</p>`;
-    $('#start').onclick = () => setQuestion(0, 'ask');
+    $('#mode').onchange = (e) => {
+      raceMode = e.target.value === 'race';
+    };
+    $('#start').onclick = () => (raceMode
+      ? live.patch(path, { q: { phase: 'race', list: questions, total: questions.length } })
+      : setQuestion(0, 'ask'));
   }
 
   function ensureMap() {
@@ -155,6 +189,34 @@ export function showHost(area, ui) {
     $('#next').onclick = () => (last ? live.patch(`${path}/q`, { phase: 'end' }) : setQuestion(q.i + 1, 'ask'));
   }
 
+  function drawRace() {
+    ensureMap();
+    map.reset();
+    map.fit();
+    $('#prompt').textContent = 'Wettrennen';
+    $('#count').textContent = `Raum ${code} · ${questions.length} Straßen`;
+    $('#panel').innerHTML = `<p class="feedback">Wer zuerst alle richtig hat, gewinnt · <span id="left">0:00</span></p>
+      <div id="race"></div>
+      <div class="row"><button id="stop" class="btn">Beenden</button></div>`;
+    map.map.invalidateSize();
+    $('#stop').onclick = () => live.patch(`${path}/q`, { phase: 'end' });
+    const started = Date.now();
+    clearInterval(timer);
+    timer = setInterval(() => {
+      if ($('#left')) $('#left').textContent = clock(Date.now() - started).slice(0, -2);
+    }, 500);
+  }
+
+  function updateRace() {
+    const all = players();
+    if ($('#race')) $('#race').innerHTML = board(all, null, 8);
+    // Everyone is through: show the final ranking.
+    if (all.length && all.every((p) => p.ms) && shown === 'race') {
+      shown = 'closing';
+      live.patch(`${path}/q`, { phase: 'end' });
+    }
+  }
+
   function drawEnd() {
     ended = true;
     clearInterval(timer);
@@ -170,8 +232,15 @@ export function showHost(area, ui) {
 
   function render() {
     const q = room && room.q;
-    const step = !q || q.phase === 'lobby' ? 'lobby' : q.phase === 'end' ? 'end' : `${q.phase}${q.i}`;
+    const step = !q || q.phase === 'lobby' ? 'lobby' : q.phase === 'end' || q.phase === 'race' ? q.phase : `${q.phase}${q.i}`;
     if (step === 'lobby') return drawLobby();
+    if (q.phase === 'race') {
+      if (shown !== 'race' && shown !== 'closing') {
+        shown = 'race';
+        drawRace();
+      }
+      return updateRace();
+    }
     if (step !== shown && !(shown === `closing${q.i}` && q.phase === 'ask')) {
       shown = step;
       if (q.phase === 'ask') drawAsk(q);
@@ -282,7 +351,8 @@ function play(code, nick, area, ui) {
   resize.observe($('#map'));
   map.map.on('click', (e) => onTap && onTap(e.latlng));
   const panel = $('#panel');
-  const list = () => ranking(room && room.players).map((p) => ({ ...p, esc: esc(p.nick) }));
+  const isRace = () => !!(room && room.q && room.q.list);
+  const list = () => ranking(room && room.players, isRace(), room && room.q ? room.q.total : 0).map((p) => ({ ...p, esc: esc(p.nick) }));
 
   function answer(q, correct, started, picked) {
     onTap = null;
@@ -324,6 +394,64 @@ function play(code, nick, area, ui) {
     };
   }
 
+  /** Race: all questions at one's own pace; a missed street comes back until it is right. */
+  function runRace(q) {
+    const queue = [...q.list];
+    const started = Date.now();
+    let done = 0;
+    const report = (extra = {}) => live.patch(`${path}/players/${me}`, { nick, done, ...extra }).catch(() => {});
+    const next = () => {
+      map.reset();
+      const item = queue.shift();
+      $('#count').textContent = `${done}/${q.total}`;
+      if (!item) {
+        const ms = Date.now() - started;
+        report({ ms });
+        $('#prompt').textContent = 'Geschafft!';
+        panel.innerHTML = `<p class="feedback ok">Alle ${q.total} richtig in ${clock(ms)}. Warte auf die anderen …</p><div id="race"></div>`;
+        map.map.invalidateSize();
+        map.fit();
+        return;
+      }
+      const settle = (correct, picked) => {
+        onTap = null;
+        if (correct) done++;
+        else queue.push(item);
+        if (byName.has(item.name)) map.paint(item.name, ui.COLORS.right);
+        if (!correct && picked && byName.has(picked)) map.paint(picked, ui.COLORS.wrong);
+        $('#prompt').textContent = item.name;
+        $('#count').textContent = `${done}/${q.total}`;
+        panel.innerHTML = `<p class="feedback ${correct ? 'ok' : 'bad'}">${correct ? 'Richtig!' : 'Falsch – kommt noch einmal'}</p>`;
+        map.map.invalidateSize();
+        if (correct) report();
+        // A wrong answer costs time: the correct street stays on screen a little longer.
+        setTimeout(() => shown === 'race' && next(), correct ? 500 : 2000);
+      };
+      if (item.kind === 'find' || !byName.has(item.name)) {
+        $('#prompt').textContent = `Wo ist: ${item.name}?`;
+        panel.innerHTML = '<p class="hint">Tippe die Straße in der Karte an.</p>';
+        map.map.invalidateSize();
+        map.fit();
+        onTap = (latlng) => {
+          const s = map.pick(latlng);
+          if (s) settle(s.name === item.name, s.name);
+        };
+        return;
+      }
+      $('#prompt').textContent = 'Wie heißt diese Straße?';
+      map.paint(item.name, ui.COLORS.ask);
+      panel.innerHTML = `<div class="options">${item.options
+        .map((o) => `<button class="btn" data-name="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+      map.map.invalidateSize();
+      map.focus(byName.get(item.name));
+      panel.querySelector('.options').onclick = (e) => {
+        const btn = e.target.closest('button');
+        if (btn) settle(btn.dataset.name === item.name, null);
+      };
+    };
+    next();
+  }
+
   function drawReveal(q) {
     onTap = null;
     const mine = given && given.i === q.i ? given : null;
@@ -347,14 +475,17 @@ function play(code, nick, area, ui) {
     map.fit();
     $('#prompt').textContent = 'Endstand';
     $('#count').textContent = '';
-    panel.innerHTML = `<p class="feedback">${rank ? `Platz ${rank.rank} von ${rows.length} · ${rank.score} Punkte` : ''}</p>
+    onTap = null;
+    panel.innerHTML = `<p class="feedback">${rank ? `Platz ${rank.rank} von ${rows.length} · ${isRace() ? rank.text : `${rank.score} Punkte`}` : ''}</p>
       ${board(rows, me, 5)}<div class="row"><a class="btn primary" href="#">Fertig</a></div>`;
     map.map.invalidateSize();
   }
 
   function render() {
     const q = room.q || { phase: 'lobby' };
-    const step = q.phase === 'lobby' || q.phase === 'end' ? q.phase : `${q.phase}${q.i}`;
+    const step = q.phase === 'lobby' || q.phase === 'end' || q.phase === 'race' ? q.phase : `${q.phase}${q.i}`;
+    // While racing, only the ranking under the finish message changes.
+    if (step === 'race' && shown === 'race' && $('#race')) $('#race').innerHTML = board(list(), me, 5);
     if (step === shown) return;
     shown = step;
     if (q.phase === 'lobby') {
@@ -362,6 +493,7 @@ function play(code, nick, area, ui) {
       map.map.invalidateSize();
     } else if (q.phase === 'ask') drawAsk(q);
     else if (q.phase === 'reveal') drawReveal(q);
+    else if (q.phase === 'race') runRace(q);
     else drawEnd();
   }
 

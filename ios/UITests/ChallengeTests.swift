@@ -76,8 +76,10 @@ final class ChallengeUITests: XCTestCase {
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         code.tap()
         code.typeText("4242")
-        app.textFields["nick"].tap()
-        app.textFields["nick"].typeText("Tester")
+        if (app.textFields["nick"].value as? String ?? "") != "Tester" {
+            app.textFields["nick"].tap()
+            app.textFields["nick"].typeText("Tester")
+        }
         app.buttons["joinbutton"].tap()
         XCTAssertTrue(app.staticTexts["waiting"].waitForExistence(timeout: 15))
 
@@ -113,5 +115,45 @@ final class ChallengeUITests: XCTestCase {
 
         rest("DELETE", room)
         XCTAssertTrue(app.staticTexts["closed"].waitForExistence(timeout: 10))
+    }
+
+    func testPlayerRunsARace() {
+        let room = "rooms/5151"
+        rest("PUT", room, #"{"meta":{"def":"r1!r2","name":"Musterviertel","level":2},"q":{"phase":"lobby"}}"#)
+        let app = launch()
+        XCTAssertTrue(app.buttons["join"].waitForExistence(timeout: 30))
+        app.buttons["join"].tap()
+        let code = app.textFields["code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("5151")
+        if (app.textFields["nick"].value as? String ?? "") != "Tester" {
+            app.textFields["nick"].tap()
+            app.textFields["nick"].typeText("Tester")
+        }
+        app.buttons["joinbutton"].tap()
+        XCTAssertTrue(app.staticTexts["waiting"].waitForExistence(timeout: 15))
+
+        rest("PATCH", room, #"{"q":{"phase":"race","total":2,"list":[{"kind":"name","name":"Gartenstraße","options":["Ahornweg","Gartenstraße","Fliederweg","Jahnstraße"]},{"kind":"name","name":"Kirchgasse","options":["Kirchgasse","Lindenstraße","Im Winkel","Dorfplatz"]}]}}"#)
+        // A wrong answer first: the street has to come back later.
+        XCTAssertTrue(app.buttons["Ahornweg"].waitForExistence(timeout: 10))
+        sleep(1)
+        saveShot("19-race-question")
+        app.buttons["Ahornweg"].tap()
+        XCTAssertTrue(app.buttons["Kirchgasse"].waitForExistence(timeout: 10))
+        app.buttons["Kirchgasse"].tap()
+        XCTAssertTrue(app.buttons["Gartenstraße"].waitForExistence(timeout: 10))
+        app.buttons["Gartenstraße"].tap()
+        XCTAssertTrue(app.staticTexts["racedone"].waitForExistence(timeout: 10))
+        saveShot("20-race-done")
+
+        var time = 0
+        for _ in 0..<20 where time == 0 {
+            let players = rest("GET", "\(room)/players") as? [String: Any] ?? [:]
+            time = (players.values.first as? [String: Any])?["ms"] as? Int ?? 0
+            if time == 0 { usleep(250_000) }
+        }
+        XCTAssertGreaterThan(time, 2000) // includes the pause after the wrong answer
+        rest("DELETE", room)
     }
 }

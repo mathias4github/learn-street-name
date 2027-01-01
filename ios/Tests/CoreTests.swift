@@ -223,6 +223,14 @@ final class CardTests: XCTestCase {
 }
 
 final class ChallengeTests: XCTestCase {
+    func testJoinCodes() {
+        XCTAssertEqual(Challenge.code(in: Challenge.joinLink("4821")), "4821")
+        XCTAssertEqual(Challenge.code(in: " 0042\n"), "0042")
+        XCTAssertNil(Challenge.code(in: "https://example.org/#join=12345"))
+        XCTAssertNil(Challenge.code(in: "hallo"))
+        XCTAssertNotNil(QRCodeView.image(Challenge.joinLink("4821")))
+    }
+
     func testPreparedFileName() {
         // Must match preparedFile() in the web app's js/osm.js.
         XCTAssertEqual(OSM.preparedFile("r3342139!r417461"), "6f941ad0a91fd73c.json")
@@ -238,6 +246,24 @@ final class ChallengeTests: XCTestCase {
         ])
         XCTAssertEqual(ranks.map(\.nick), ["Bo", "Ann", "Cy"])
         XCTAssertEqual(ranks.map(\.rank), [1, 2, 2])
+    }
+
+    func testRaceRanking() {
+        XCTAssertEqual(Challenge.clock(83400), "1:23,4")
+        let ranks = Challenge.ranking([
+            .init(id: "a", nick: "Ann", score: 0, done: 10, ms: 90000), .init(id: "b", nick: "Bo", score: 0, done: 7),
+            .init(id: "c", nick: "Cy", score: 0, done: 10, ms: 61000), .init(id: "d", nick: "Di", score: 0, done: 9),
+        ], race: true, total: 10)
+        XCTAssertEqual(ranks.map(\.nick), ["Cy", "Ann", "Di", "Bo"])
+        XCTAssertEqual(ranks.map(\.text), ["1:01,0", "1:30,0", "9/10", "7/10"])
+        let questions: [[String: Any]] = [["kind": "find", "name": "A"], ["kind": "name", "name": "B", "options": ["A", "B"]]]
+        let q: [String: Any] = ["phase": "race", "total": 2, "list": questions]
+        let player: [String: Any] = ["nick": "Ann", "done": 1]
+        let json: [String: Any] = ["meta": ["def": "r1"], "q": q, "players": ["x": player]]
+        let room = Challenge.Room(json)
+        XCTAssertEqual(room?.isRace, true)
+        XCTAssertEqual(room?.race.map(\.name), ["A", "B"])
+        XCTAssertEqual(room?.players.first?.text, "1/2")
     }
 
     func testQuestions() {
