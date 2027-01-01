@@ -6,6 +6,8 @@ enum Route: Hashable {
     case explore(String)
     case cards(String)
     case setup
+    case host(String)
+    case join
 }
 
 let levelNames = [
@@ -60,6 +62,10 @@ struct AreaView: View {
                 NavigationLink(value: Route.quiz(def, .find)) { Label("Straße auf der Karte finden", systemImage: "mappin.and.ellipse") }
                 NavigationLink(value: Route.quiz(def, .name)) { Label("Markierte Straße benennen", systemImage: "character.cursor.ibeam") }
                 NavigationLink(value: Route.explore(def)) { Label("Karte erkunden", systemImage: "map") }
+                if Live.enabled {
+                    NavigationLink(value: Route.host(def)) { Label("Challenge starten (alle im Raum)", systemImage: "trophy") }
+                        .accessibilityIdentifier("host")
+                }
                 Toggle("Namen eintippen statt auswählen", isOn: $store.typing)
             }
             if area.isCombined {

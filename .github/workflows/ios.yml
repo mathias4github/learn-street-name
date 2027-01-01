@@ -3,7 +3,7 @@ name: iOS
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'tools/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,8 @@ jobs:
           cd ios
           DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone 1[5-9]( Pro)?( Max)? \(' | head -1 | sed 's/ ($//')
           echo "Simulator: $DEVICE"
+          # Stand-in for the online service of the challenge mode, used by the UI tests.
+          node ../tools/mockdb.cjs &
           set -o pipefail
           xcodebuild test -project StrassenLernen.xcodeproj -scheme StrassenLernen \
             -destination "platform=iOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO \

@@ -30,6 +30,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         CFBundleURLTypes:
           - CFBundleURLName: io.github.mathias4github.strassenlernen
             CFBundleURLSchemes: [strassenlernen]
@@ -49,6 +51,14 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
+    info:
+      path: UITests/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - target: StrassenLernen
 schemes:

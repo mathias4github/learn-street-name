@@ -46,6 +46,10 @@ struct RootView: View {
                     if let area = store.area(def) { CardsView(area: area) }
                 case .setup:
                     SetupView(path: $path)
+                case .host(let def):
+                    if let area = store.area(def) { HostView(area: area) }
+                case .join:
+                    JoinView()
                 }
             }
         }

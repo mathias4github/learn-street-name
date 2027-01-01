@@ -221,3 +221,47 @@ final class CardTests: XCTestCase {
         }
     }
 }
+
+final class ChallengeTests: XCTestCase {
+    func testPointsAndRanking() {
+        XCTAssertEqual(Challenge.points(correct: false, seconds: 0), 0)
+        XCTAssertEqual(Challenge.points(correct: true, seconds: 0), 1000)
+        XCTAssertEqual(Challenge.points(correct: true, seconds: 10), 750)
+        XCTAssertEqual(Challenge.points(correct: true, seconds: 60), 500)
+        let ranks = Challenge.ranking([
+            .init(id: "a", nick: "Ann", score: 700), .init(id: "b", nick: "Bo", score: 900), .init(id: "c", nick: "Cy", score: 700),
+        ])
+        XCTAssertEqual(ranks.map(\.nick), ["Bo", "Ann", "Cy"])
+        XCTAssertEqual(ranks.map(\.rank), [1, 2, 2])
+    }
+
+    func testQuestions() {
+        let area = DemoData.area()
+        let questions = Challenge.buildQuestions(pool: area.pool, all: area.activeStreets, count: 6)
+        XCTAssertEqual(questions.count, 6)
+        XCTAssertEqual(Set(questions.map(\.name)).count, 6)
+        for q in questions where q.kind == "name" {
+            XCTAssertEqual(Set(q.options).count, 4)
+            XCTAssertTrue(q.options.contains(q.name))
+        }
+    }
+
+    func testLiveUpdatesAndRoom() {
+        var room = Live.apply(nil, type: "put", path: "/", data: ["meta": ["def": "r1", "name": "Test", "level": 3], "q": ["phase": "lobby"]])
+        XCTAssertEqual(Challenge.Room(room)?.phase, "lobby")
+        room = Live.apply(room, type: "patch", path: "/players/x", data: ["nick": "Ann", "score": 0])
+        room = Live.apply(room, type: "patch", path: "/", data: ["q": ["phase": "ask", "i": 1, "total": 5, "kind": "name", "name": "A", "options": ["A", "B"]]])
+        room = Live.apply(room, type: "put", path: "/players/x/score", data: 800)
+        room = Live.apply(room, type: "patch", path: "/players/x", data: ["last": ["i": 1, "ok": true, "pts": 800]])
+        let parsed = Challenge.Room(room)
+        XCTAssertEqual(parsed?.step, "ask1")
+        XCTAssertEqual(parsed?.level, 3)
+        XCTAssertEqual(parsed?.question, Challenge.Question(kind: "name", name: "A", options: ["A", "B"]))
+        XCTAssertEqual(parsed?.players.first?.score, 800)
+        XCTAssertEqual(parsed?.players.first?.lastIndex, 1)
+        XCTAssertEqual(parsed?.players.first?.lastCorrect, true)
+        room = Live.apply(room, type: "put", path: "/players/x", data: NSNull())
+        XCTAssertEqual(Challenge.Room(room)?.players.count, 0)
+        XCTAssertNil(Challenge.Room(Live.apply(room, type: "put", path: "/", data: NSNull())))
+    }
+}

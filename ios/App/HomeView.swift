@@ -31,6 +31,10 @@ struct HomeView: View {
             Section {
                 NavigationLink(value: Route.setup) { Label("Neues Gebiet anlegen", systemImage: "plus.circle.fill") }
                     .accessibilityIdentifier("new")
+                if Live.enabled {
+                    NavigationLink(value: Route.join) { Label("Challenge beitreten", systemImage: "trophy") }
+                        .accessibilityIdentifier("join")
+                }
                 Button {
                     linkText = UIPasteboard.general.string.flatMap { AreaLink($0) == nil ? nil : $0 } ?? ""
                     showLinkField = true
