@@ -86,6 +86,15 @@ summary { cursor: pointer; font-weight: 500; }
 .legend i { width: 18px; height: 5px; border-radius: 3px; margin-left: 8px; }
 
 /* ---- flash cards ---- */
+.roomcode { margin: 4px 0; font-size: 4.5rem; font-weight: 800; letter-spacing: .12em; text-align: center; color: var(--brand, #1c4e80); }
+.board { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.board li { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; background: #f1f3f5; }
+.board li.me { background: #dbe7f5; font-weight: 600; }
+.board b { min-width: 2ch; }
+.board span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board i { font-style: normal; font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+
 .credit { text-align: center; font-size: .7rem; color: var(--muted); }
 .sheet {
   width: 210mm; height: 297mm; margin: 12px auto; background: #fff;

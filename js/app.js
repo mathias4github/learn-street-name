@@ -3,6 +3,8 @@ import * as osm from './osm.js';
 import * as srs from './srs.js';
 import { distMeters, distToLines } from './geo.js';
 import { renderCards } from './print.js';
+import * as live from './live.js';
+import { showHost, showJoin } from './challenge.js';
 
 const L = window.L;
 const view = document.querySelector('#view');
@@ -37,7 +39,8 @@ function route() {
   document.body.className = '';
   const p = new URLSearchParams(location.hash.slice(1));
   if (p.has('new')) return showSetup();
-  for (const key of ['area', 'quiz', 'print']) {
+  if (p.has('join') && live.enabled()) return showJoin(p.get('join'), challengeUi());
+  for (const key of ['area', 'quiz', 'print', 'host']) {
     const def = p.get(key);
     if (!def) continue;
     const raw = store.getArea(def);
@@ -45,6 +48,7 @@ function route() {
     const area = activeArea(raw);
     if (key === 'area') return showArea(area);
     if (key === 'print') return showPrint(area);
+    if (key === 'host') return live.enabled() ? showHost(area, challengeUi()) : showArea(area);
     return showQuiz(area, p.get('m') || 'mix');
   }
   showHome();
@@ -74,6 +78,16 @@ function scoped(area) {
 
 // ---------- home ----------------------------------------------------------------------------
 
+/** What the challenge screens need from this file. */
+function challengeUi() {
+  return {
+    view, $, esc, enc, COLORS, streetMap, destroyMap, activeArea, scoped,
+    setCleanup: (fn) => {
+      cleanup = fn;
+    },
+  };
+}
+
 function showHome() {
   const areas = store.listAreas();
   view.innerHTML = `
@@ -89,6 +103,7 @@ function showHome() {
         }).join('')}
       </ul>
       <a class="btn primary" href="#new">+ Neues Gebiet</a>
+      ${live.enabled() ? '<a class="btn" href="#join">Challenge beitreten</a>' : ''}
     </main>
     <footer>Kartendaten ${ATTRIBUTION}</footer>`;
 }
@@ -326,6 +341,7 @@ function showArea(area) {
       <a class="btn" href="#quiz=${d}&m=find">Straße auf der Karte finden</a>
       <a class="btn" href="#quiz=${d}&m=name">Markierte Straße benennen</a>
       <a class="btn" href="#quiz=${d}&m=explore">Karte erkunden</a>
+      ${live.enabled() ? `<a class="btn" href="#host=${d}">Challenge starten (alle im Raum)</a>` : ''}
       <label class="check"><input id="typing" type="checkbox" ${settings.typing ? 'checked' : ''}>
         Namen eintippen statt auswählen</label>
       <hr>
