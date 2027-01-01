@@ -104,7 +104,39 @@ export function parseStreets(json) {
 const round = (v) => Math.round(v * 1e5) / 1e5;
 
 /** Downloads an area: { streets, numbers }. */
-export async function fetchArea(def) {
+/** File name under data/ for an area prepared in advance (see tools/build-area.mjs). */
+export async function preparedFile(def) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(def));
+  return [...new Uint8Array(hash)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('') + '.json';
+}
+
+/** Areas prepared in advance are served with the app itself, so the map servers are not needed. */
+async function fetchPrepared(def) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const res = await fetch(new URL('data/' + (await preparedFile(def)), document.baseURI), { cache: 'no-cache' });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const streets = parseStreets(json);
+    return streets.length ? { streets, numbers: parseNumbers(json) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Areas prepared in advance, for offering them on the start page. */
+export async function listPrepared() {
+  try {
+    const res = await fetch(new URL('data/index.json', document.baseURI), { cache: 'no-cache' });
+    return res.ok ? await res.json() : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchArea(def, { prepared = true, raw = false } = {}) {
+  const ready = prepared && (await fetchPrepared(def));
+  if (ready) return ready;
   const body = 'data=' + encodeURIComponent(buildQuery(def));
   const failures = [];
   for (const url of OVERPASS) {
@@ -129,7 +161,7 @@ export async function fetchArea(def) {
         throw new Error(msg ? msg[0].trim().slice(0, 120) : 'keine gültige Antwort');
       }
       if (json.remark && !(json.elements || []).length) throw new Error(json.remark.slice(0, 120));
-      return { streets: parseStreets(json), numbers: parseNumbers(json) };
+      return raw ? json : { streets: parseStreets(json), numbers: parseNumbers(json) };
     } catch (err) {
       failures.push(`${host}: ${err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message}`);
     } finally {
@@ -142,9 +174,9 @@ export async function fetchArea(def) {
 }
 
 /** Search places; results with a boundary (relation / closed way) can be used directly. */
-export async function searchPlaces(query) {
+export async function searchPlaces(query, headers = {}) {
   const url = `${NOMINATIM}?format=jsonv2&limit=10&polygon_geojson=1&polygon_threshold=0.0003&accept-language=de&q=${encodeURIComponent(query)}`;
-  const res = await fetch(url);
+  const res = await fetch(url, { headers });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   return (await res.json()).map((r) => {
     const [s, n, w, e] = r.boundingbox.map(Number);

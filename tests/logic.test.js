@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodePolyline, distToLines, distMeters, encodePolyline } from '../js/geo.js';
 import { buildQuery, isValidDef, parseNumbers, parseStreets, polygonDef } from '../js/osm.js';
+import * as osm from '../js/osm.js';
 import * as srs from '../js/srs.js';
 import { renderCards } from '../js/print.js';
 
@@ -152,4 +153,47 @@ test('flash cards: one front and one back per street, backs mirrored for duplex'
   assert.ok(Math.max(...ys('even')) < Math.min(...ys('odd'))); // even houses lie north, so above
   assert.match(withNums[0], /numkey/);
   assert.ok(!/class="num /.test(withNums[1]));
+});
+
+test('challenge: points, ranking, questions and live updates', async () => {
+  const { points, ranking, buildQuestions } = await import('../js/challenge.js');
+  const { applyEvent } = await import('../js/live.js');
+  assert.equal(points(false, 0), 0);
+  assert.equal(points(true, 0), 1000);
+  assert.equal(points(true, 10000), 750);
+  assert.equal(points(true, 60000), 500);
+
+  const ranks = ranking({ a: { nick: 'Ann', score: 700 }, b: { nick: 'Bo', score: 900 }, c: { nick: 'Cy', score: 700 } });
+  assert.deepEqual(ranks.map((p) => [p.nick, p.rank]), [['Bo', 1], ['Ann', 2], ['Cy', 2]]);
+
+  const streets = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => ({ name, center: [50 + i * 0.001, 7] }));
+  const qs = buildQuestions(streets, streets, 4);
+  assert.equal(qs.length, 4);
+  assert.equal(new Set(qs.map((q) => q.name)).size, 4);
+  for (const q of qs.filter((x) => x.kind === 'name')) {
+    assert.equal(q.options.length, 4);
+    assert.ok(q.options.includes(q.name));
+    assert.equal(new Set(q.options).size, 4);
+  }
+
+  let room = applyEvent(null, 'put', { path: '/', data: { q: { phase: 'lobby' } } });
+  room = applyEvent(room, 'patch', { path: '/players/x', data: { nick: 'Ann', score: 0 } });
+  room = applyEvent(room, 'patch', { path: '/', data: { q: { phase: 'ask', i: 0 } } });
+  room = applyEvent(room, 'put', { path: '/players/x/score', data: 800 });
+  assert.deepEqual(room, { q: { phase: 'ask', i: 0 }, players: { x: { nick: 'Ann', score: 800 } } });
+  assert.equal(applyEvent(room, 'put', { path: '/', data: null }), null);
+});
+
+test('prepared area files: stable name, readable by the parsers', async () => {
+  assert.equal(await osm.preparedFile('r3342139!r417461'), '6f941ad0a91fd73c.json');
+  const { readFile } = await import('node:fs/promises');
+  const index = JSON.parse(await readFile(new URL('../data/index.json', import.meta.url), 'utf8'));
+  for (const entry of index) {
+    assert.ok(osm.isValidDef(entry.def));
+    assert.equal(entry.file, await osm.preparedFile(entry.def));
+    const json = JSON.parse(await readFile(new URL('../data/' + entry.file, import.meta.url), 'utf8'));
+    const streets = osm.parseStreets(json);
+    assert.equal(streets.filter((s) => !s.outer || s.cls <= entry.level).length, entry.streets);
+    assert.ok(Object.keys(osm.parseNumbers(json)).length > 0);
+  }
 });

@@ -1,2 +1,5 @@
 node_modules/
 _site/
+ios/*.xcodeproj
+ios/App/Info.plist
+ios/UITests/Info.plist

@@ -62,3 +62,16 @@ Dazu einmalig unter *Settings → Pages → Source* „GitHub Actions“ auswäh
 Kartendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL).
 Die App nutzt die öffentlichen Dienste Nominatim und Overpass; sie sind für gelegentliche Abrufe gedacht.
 Geladene Gebiete werden deshalb im Gerät gespeichert und nicht bei jedem Start neu abgerufen.
+
+## Gebiete vorab aufbereiten
+
+Damit die Geräte nicht auf die öffentlichen Kartenserver angewiesen sind, lassen sich Gebiete einmal
+aufbereiten und unter `data/` ablegen. Beide Apps laden ein Gebiet zuerst von dort.
+
+- Auf GitHub: Actions → „Gebiet aufbereiten“ → „Run workflow“. Gebiet (Suchtext oder Kennung),
+  optional Umgebung, Name, Stufe und wegzulassende Straßen eintragen. Danach wird die Seite neu
+  veröffentlicht; das Gebiet erscheint auf der Startseite unter „Vorbereitete Gebiete“.
+- Ohne Eingaben (oder automatisch am 1. jedes Monats) werden alle vorhandenen Gebiete aktualisiert.
+- Lokal: `node tools/build-area.mjs --area "Weißkirchen, Oberursel" --around "Oberursel"`
+
+Die Daten stammen von OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL).
